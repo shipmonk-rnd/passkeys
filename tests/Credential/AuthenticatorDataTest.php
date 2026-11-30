@@ -5,8 +5,6 @@ namespace ShipMonk\PasskeysTests\Credential;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ShipMonk\Passkeys\Base64\Base64;
-use ShipMonk\Passkeys\Binary\BytesReader;
-use ShipMonk\Passkeys\Cbor\CborMap;
 use ShipMonk\Passkeys\Cose\CoseAlgorithmIdentifier;
 use ShipMonk\Passkeys\Cose\CoseEc2Key;
 use ShipMonk\Passkeys\Credential\AttestationObject;
@@ -28,9 +26,7 @@ final class AuthenticatorDataTest extends PasskeysTestCase
         $attestationObjectBase64Url = 'o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVikdKbqkhPJnC90siSSsyDPQCYqlMGpUKA5fyklC2CEHvBFAAAAAAAAAAAAAAAAAAAAAAAAAAAAIPicKuaB2QMLvuZJAXn8nWNe4Y2iZKLDmWiYb0qo0l5fpQECAyYgASFYICAFU4dQcXT_GH1hZV2JoHHdVUCU_AkgGFd20UpKqAM0IlggJQzogT8UjnN7-tKvzIGk8e5OdWX1xurwC_sffQKh1a0';
         $bytes = Base64::urlDecode($attestationObjectBase64Url);
 
-        $attestationObject = BytesReader::read($bytes, static function (BytesReader $reader): AttestationObject {
-            return AttestationObject::fromCborMap(CborMap::fromBytesReader($reader));
-        });
+        $attestationObject = AttestationObject::fromBytes($bytes);
 
         self::assertSame('none', $attestationObject->fmt);
 
@@ -135,6 +131,30 @@ final class AuthenticatorDataTest extends PasskeysTestCase
         self::assertFalse($authenticatorData->isUserVerified());
         self::assertFalse($authenticatorData->isBackupEligible());
         self::assertFalse($authenticatorData->isBackupState());
+    }
+
+    /**
+     * Every failure while parsing an attestation object — CBOR that is not a map, a map without a
+     * required key, and data after the map — surfaces as the same MalformedDataException.
+     */
+    #[DataProvider('provideMalformedAttestationObject')]
+    public function testAttestationObjectFromBytesRejectsMalformedData(string $hex): void
+    {
+        self::assertException(
+            MalformedDataException::class,
+            'Malformed attestation object',
+            static fn () => AttestationObject::fromBytes(self::bytesFromHex($hex)),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideMalformedAttestationObject(): iterable
+    {
+        yield 'a CBOR array' => ['80'];
+        yield 'an empty map' => ['a0'];
+        yield 'data after the map' => ['a3 63666d74 646e6f6e65 67617474 53746d74 a0 68617574 68446174 61 40 00'];
     }
 
     public function testFromBytesRejectsTruncatedData(): void

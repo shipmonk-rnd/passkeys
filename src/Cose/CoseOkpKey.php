@@ -139,6 +139,7 @@ final readonly class CoseOkpKey extends CoseKey
     }
 
     /**
+     * @internal read keys with {@see CoseKey::fromBytes()}
      * @throws CborException
      * @throws CoseKeyException
      */

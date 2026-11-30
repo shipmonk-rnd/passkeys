@@ -61,6 +61,7 @@ abstract readonly class CoseKey
     }
 
     /**
+     * @internal read keys with {@see self::fromBytes()}
      * @throws CborException
      * @throws CoseKeyException
      */

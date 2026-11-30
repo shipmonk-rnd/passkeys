@@ -28,6 +28,7 @@ final readonly class AttestedCredentialData
     }
 
     /**
+     * @internal parsed as part of {@see AuthenticatorData::fromBytes()}
      * @throws BytesReaderException
      * @throws CborException
      * @throws CoseKeyException

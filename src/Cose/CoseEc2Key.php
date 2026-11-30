@@ -96,6 +96,7 @@ final readonly class CoseEc2Key extends CoseKey
     }
 
     /**
+     * @internal read keys with {@see CoseKey::fromBytes()}
      * @throws CborException
      * @throws CoseKeyException
      */
