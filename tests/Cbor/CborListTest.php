@@ -4,9 +4,9 @@ namespace ShipMonk\PasskeysTests\Cbor;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use ShipMonk\Passkeys\Binary\BytesReader;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborList;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
 use ShipMonk\PasskeysTests\PasskeysTestCase;
 
 #[CoversClass(CborList::class)]
@@ -67,21 +67,21 @@ final class CborListTest extends PasskeysTestCase
     {
         $list = self::sampleList();
 
-        self::assertException(CborMapException::class, 'Index 9 not found', static fn () => $list->getInt(9));
-        self::assertException(CborMapException::class, 'Index -1 not found', static fn () => $list->getInt(-1));
-        self::assertException(CborMapException::class, 'Index 0 not found', static fn () => self::listFromHex('a1 01 80')->getInt(0));
+        self::assertException(CborException::class, 'Index 9 not found', static fn () => $list->getInt(9));
+        self::assertException(CborException::class, 'Index -1 not found', static fn () => $list->getInt(-1));
+        self::assertException(CborException::class, 'Index 0 not found', static fn () => self::listFromHex('a1 01 80')->getInt(0));
     }
 
     public function testWrongTypeThrows(): void
     {
         $list = self::sampleList();
 
-        self::assertException(CborMapException::class, 'Index 1 is not an integer', static fn () => $list->getInt(1));
-        self::assertException(CborMapException::class, 'Index 0 is not a string', static fn () => $list->getString(0));
-        self::assertException(CborMapException::class, 'Index 0 is not a boolean', static fn () => $list->getBool(0));
-        self::assertException(CborMapException::class, 'Index 7 is not a boolean', static fn () => $list->getBool(7)); // null is not a boolean
-        self::assertException(CborMapException::class, 'Index 6 is not a map', static fn () => $list->getMap(6)); // a list is not a map
-        self::assertException(CborMapException::class, 'Index 5 is not a list', static fn () => $list->getList(5)); // a map is not a list
+        self::assertException(CborException::class, 'Index 1 is not an integer', static fn () => $list->getInt(1));
+        self::assertException(CborException::class, 'Index 0 is not a string', static fn () => $list->getString(0));
+        self::assertException(CborException::class, 'Index 0 is not a boolean', static fn () => $list->getBool(0));
+        self::assertException(CborException::class, 'Index 7 is not a boolean', static fn () => $list->getBool(7)); // null is not a boolean
+        self::assertException(CborException::class, 'Index 6 is not a map', static fn () => $list->getMap(6)); // a list is not a map
+        self::assertException(CborException::class, 'Index 5 is not a list', static fn () => $list->getList(5)); // a map is not a list
     }
 
 }

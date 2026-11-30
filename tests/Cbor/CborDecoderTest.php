@@ -6,9 +6,9 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ShipMonk\Passkeys\Binary\BytesReader;
 use ShipMonk\Passkeys\Cbor\CborDecoder;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborList;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\InvalidCborException;
 use ShipMonk\PasskeysTests\PasskeysTestCase;
 use function array_fill;
 use function in_array;
@@ -358,7 +358,7 @@ final class CborDecoderTest extends PasskeysTestCase
         $bytes = self::bytesFromHex($data);
 
         self::assertException(
-            InvalidCborException::class,
+            CborException::class,
             $message,
             static function () use ($bytes): void {
                 BytesReader::read($bytes, static function (BytesReader $reader): mixed {

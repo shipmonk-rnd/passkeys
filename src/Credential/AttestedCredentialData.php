@@ -4,9 +4,8 @@ namespace ShipMonk\Passkeys\Credential;
 
 use ShipMonk\Passkeys\Binary\BytesReader;
 use ShipMonk\Passkeys\Binary\BytesReaderException;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
-use ShipMonk\Passkeys\Cbor\InvalidCborException;
 use ShipMonk\Passkeys\Cose\CoseKey;
 use ShipMonk\Passkeys\Cose\CoseKeyException;
 
@@ -30,9 +29,8 @@ final readonly class AttestedCredentialData
 
     /**
      * @throws BytesReaderException
-     * @throws CborMapException
+     * @throws CborException
      * @throws CoseKeyException
-     * @throws InvalidCborException
      */
     public static function fromBytesReader(BytesReader $bytesReader): AttestedCredentialData
     {

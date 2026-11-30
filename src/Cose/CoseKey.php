@@ -5,9 +5,8 @@ namespace ShipMonk\Passkeys\Cose;
 use OpenSSLAsymmetricKey;
 use ShipMonk\Passkeys\Binary\BytesReader;
 use ShipMonk\Passkeys\Binary\BytesReaderException;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
-use ShipMonk\Passkeys\Cbor\InvalidCborException;
 use function implode;
 use function openssl_error_string;
 use function openssl_verify;
@@ -62,7 +61,7 @@ abstract readonly class CoseKey
     }
 
     /**
-     * @throws CborMapException
+     * @throws CborException
      * @throws CoseKeyException
      */
     public static function fromCborMap(CborMap $map): CoseKey
@@ -89,7 +88,7 @@ abstract readonly class CoseKey
             $map = BytesReader::read($bytes, CborMap::fromBytesReader(...));
             return self::fromCborMap($map);
 
-        } catch (BytesReaderException | CborMapException | InvalidCborException $e) {
+        } catch (BytesReaderException | CborException $e) {
             throw new CoseKeyException('Malformed COSE key', previous: $e);
         }
     }

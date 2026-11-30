@@ -5,8 +5,8 @@ namespace ShipMonk\Passkeys\Cose;
 use LogicException;
 use OpenSSLAsymmetricKey;
 use ShipMonk\Passkeys\Cbor\CborEncoder;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
 use function bin2hex;
 use function in_array;
 use function openssl_pkey_get_details;
@@ -139,7 +139,7 @@ final readonly class CoseOkpKey extends CoseKey
     }
 
     /**
-     * @throws CborMapException
+     * @throws CborException
      * @throws CoseKeyException
      */
     public static function fromCborMap(CborMap $map): self

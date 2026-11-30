@@ -4,8 +4,8 @@ namespace ShipMonk\PasskeysTests\Cbor;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use ShipMonk\Passkeys\Binary\BytesReader;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
 use ShipMonk\PasskeysTests\PasskeysTestCase;
 
 #[CoversClass(CborMap::class)]
@@ -82,7 +82,7 @@ final class CborMapTest extends PasskeysTestCase
         self::assertTrue($map->has('1'));
         self::assertFalse($map->has(1));
         self::assertSame(2, $map->getInt('1'));
-        self::assertException(CborMapException::class, 'Key 1 not found', static fn () => $map->getInt(1));
+        self::assertException(CborException::class, 'Key 1 not found', static fn () => $map->getInt(1));
     }
 
     public function testIntegerKeyIsNotFoundAsNumericTextKey(): void
@@ -92,7 +92,7 @@ final class CborMapTest extends PasskeysTestCase
         self::assertTrue($map->has(1));
         self::assertFalse($map->has('1'));
         self::assertSame(2, $map->getInt(1));
-        self::assertException(CborMapException::class, "Key '1' not found", static fn () => $map->getInt('1'));
+        self::assertException(CborException::class, "Key '1' not found", static fn () => $map->getInt('1'));
     }
 
     /**
@@ -120,19 +120,19 @@ final class CborMapTest extends PasskeysTestCase
      */
     public function testArrayIsNotAMap(): void
     {
-        self::assertException(CborMapException::class, 'CBOR value is not a map', static fn () => self::mapFromHex('82 0a 0b')); // [10, 11]
-        self::assertException(CborMapException::class, 'CBOR value is not a map', static fn () => self::mapFromHex('80')); // []
+        self::assertException(CborException::class, 'CBOR value is not a map', static fn () => self::mapFromHex('82 0a 0b')); // [10, 11]
+        self::assertException(CborException::class, 'CBOR value is not a map', static fn () => self::mapFromHex('80')); // []
 
         $map = self::mapFromHex('a2 01 81 05 02 80'); // {1: [5], 2: []}
 
-        self::assertException(CborMapException::class, 'Key 1 is not a map', static fn () => $map->getMap(1));
-        self::assertException(CborMapException::class, 'Key 2 is not a map', static fn () => $map->getMap(2));
+        self::assertException(CborException::class, 'Key 1 is not a map', static fn () => $map->getMap(1));
+        self::assertException(CborException::class, 'Key 2 is not a map', static fn () => $map->getMap(2));
     }
 
     public function testMissingKeyThrows(): void
     {
         self::assertException(
-            CborMapException::class,
+            CborException::class,
             'Key 99 not found',
             static fn () => self::sampleMap()->getInt(99),
         );
@@ -142,21 +142,21 @@ final class CborMapTest extends PasskeysTestCase
     {
         $map = self::sampleMap();
 
-        self::assertException(CborMapException::class, 'Key 1 is not a string', static fn () => $map->getString(1));
-        self::assertException(CborMapException::class, 'Key 3 is not an integer', static fn () => $map->getInt(3));
-        self::assertException(CborMapException::class, 'Key 1 is not a map', static fn () => $map->getMap(1));
-        self::assertException(CborMapException::class, "Key 'neg' is not a string", static fn () => $map->getString('neg'));
-        self::assertException(CborMapException::class, 'Key 1 is not a boolean', static fn () => $map->getBool(1));
-        self::assertException(CborMapException::class, "Key 'neg' is not a boolean", static fn () => $map->getBool('neg'));
-        self::assertException(CborMapException::class, 'Key 1 is not a list', static fn () => $map->getList(1));
-        self::assertException(CborMapException::class, 'Key 5 is not a list', static fn () => $map->getList(5)); // a map is not a list
-        self::assertException(CborMapException::class, 'Key 8 is not a map', static fn () => $map->getMap(8)); // a list is not a map
+        self::assertException(CborException::class, 'Key 1 is not a string', static fn () => $map->getString(1));
+        self::assertException(CborException::class, 'Key 3 is not an integer', static fn () => $map->getInt(3));
+        self::assertException(CborException::class, 'Key 1 is not a map', static fn () => $map->getMap(1));
+        self::assertException(CborException::class, "Key 'neg' is not a string", static fn () => $map->getString('neg'));
+        self::assertException(CborException::class, 'Key 1 is not a boolean', static fn () => $map->getBool(1));
+        self::assertException(CborException::class, "Key 'neg' is not a boolean", static fn () => $map->getBool('neg'));
+        self::assertException(CborException::class, 'Key 1 is not a list', static fn () => $map->getList(1));
+        self::assertException(CborException::class, 'Key 5 is not a list', static fn () => $map->getList(5)); // a map is not a list
+        self::assertException(CborException::class, 'Key 8 is not a map', static fn () => $map->getMap(8)); // a list is not a map
     }
 
     public function testNonMapValueThrows(): void
     {
         self::assertException(
-            CborMapException::class,
+            CborException::class,
             'CBOR value is not a map',
             static fn () => BytesReader::read(
                 self::bytesFromHex('01'),

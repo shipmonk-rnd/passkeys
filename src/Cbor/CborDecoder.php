@@ -54,7 +54,7 @@ final class CborDecoder
     private const int MAX_KEY_LENGTH_IN_MESSAGE = 32;
 
     /**
-     * @throws InvalidCborException
+     * @throws CborException
      */
     public static function decode(
         BytesReader $bytes,
@@ -62,7 +62,7 @@ final class CborDecoder
     ): int|string|bool|CborList|CborMap|null
     {
         if ($depth > self::MAX_DEPTH) {
-            throw new InvalidCborException('Maximum CBOR nesting depth of ' . self::MAX_DEPTH . ' exceeded');
+            throw new CborException('Maximum CBOR nesting depth of ' . self::MAX_DEPTH . ' exceeded');
         }
 
         try {
@@ -130,25 +130,25 @@ final class CborDecoder
 
                 // forbidden by the CTAP2 canonical form
                 0x5f, 0x7f, 0x9f, 0xbf, // indefinite-length byte string, text string, array, map
-                0xff => throw new InvalidCborException('Indefinite-length values are forbidden in CTAP2 canonical CBOR'), // "break" that ends them
+                0xff => throw new CborException('Indefinite-length values are forbidden in CTAP2 canonical CBOR'), // "break" that ends them
 
                 // allowed by the CTAP2 canonical form, but not supported
-                0xf9, 0xfa, 0xfb => throw new InvalidCborException('Floating-point values are not supported'),
+                0xf9, 0xfa, 0xfb => throw new CborException('Floating-point values are not supported'),
 
                 default => match (true) {
-                    $byte >= 0xc0 && $byte <= 0xdb => throw new InvalidCborException('Tagged values are forbidden in CTAP2 canonical CBOR'),
-                    $byte >= 0xe0 && $byte <= 0xf8 => throw new InvalidCborException('Simple values other than false, true and null are not supported'),
-                    default => throw new InvalidCborException('Invalid CBOR initial byte 0x' . dechex($byte)), // not well-formed
+                    $byte >= 0xc0 && $byte <= 0xdb => throw new CborException('Tagged values are forbidden in CTAP2 canonical CBOR'),
+                    $byte >= 0xe0 && $byte <= 0xf8 => throw new CborException('Simple values other than false, true and null are not supported'),
+                    default => throw new CborException('Invalid CBOR initial byte 0x' . dechex($byte)), // not well-formed
                 },
             };
 
         } catch (BytesReaderException $e) {
-            throw new InvalidCborException($e->getMessage(), 0, $e);
+            throw new CborException($e->getMessage(), 0, $e);
         }
     }
 
     /**
-     * @throws InvalidCborException
+     * @throws CborException
      */
     private static function decodeArray(
         BytesReader $bytes,
@@ -166,7 +166,7 @@ final class CborDecoder
     }
 
     /**
-     * @throws InvalidCborException
+     * @throws CborException
      */
     private static function decodeMap(
         BytesReader $bytes,
@@ -183,20 +183,20 @@ final class CborDecoder
 
             if (is_int($key)) {
                 if (array_key_exists($key, $intKeyed)) {
-                    throw new InvalidCborException("Duplicate CBOR map key {$key}");
+                    throw new CborException("Duplicate CBOR map key {$key}");
                 }
 
                 $intKeyed[$key] = $value;
 
             } elseif (is_string($key)) {
                 if (array_key_exists($key, $stringKeyed)) {
-                    throw new InvalidCborException('Duplicate CBOR map key ' . self::describeStringKey($key));
+                    throw new CborException('Duplicate CBOR map key ' . self::describeStringKey($key));
                 }
 
                 $stringKeyed[$key] = $value;
 
             } else {
-                throw new InvalidCborException('CBOR map keys other than integers and strings are not supported');
+                throw new CborException('CBOR map keys other than integers and strings are not supported');
             }
         }
 

@@ -12,7 +12,7 @@ use Throwable;
  * This is the single "the input is malformed" type the credential-parsing boundary presents,
  * repacking the specific low-level decode exceptions (which stay internal to the primitive
  * `Base64` / `Binary` / `Cbor` / `Cose` / `Json` layers) so callers of the parse methods have
- * one exception to handle rather than six. The original cause is retained as {@see getPrevious()}.
+ * one exception to handle rather than five. The original cause is retained as {@see getPrevious()}.
  *
  * @api
  */

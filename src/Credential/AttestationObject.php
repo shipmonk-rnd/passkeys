@@ -2,8 +2,8 @@
 
 namespace ShipMonk\Passkeys\Credential;
 
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
 
 /**
  * @api
@@ -23,7 +23,7 @@ final readonly class AttestationObject
     }
 
     /**
-     * @throws CborMapException
+     * @throws CborException
      */
     public static function fromCborMap(CborMap $map): AttestationObject
     {

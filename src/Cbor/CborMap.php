@@ -39,15 +39,14 @@ final readonly class CborMap
     }
 
     /**
-     * @throws CborMapException
-     * @throws InvalidCborException
+     * @throws CborException
      */
     public static function fromBytesReader(BytesReader $bytesReader): self
     {
         $value = CborDecoder::decode($bytesReader);
 
         if (!$value instanceof self) {
-            throw new CborMapException('CBOR value is not a map');
+            throw new CborException('CBOR value is not a map');
         }
 
         return $value;
@@ -64,14 +63,14 @@ final readonly class CborMap
     }
 
     /**
-     * @throws CborMapException
+     * @throws CborException
      */
     public function getInt(int|string $key): int
     {
         $value = $this->getValue($key);
 
         if (!is_int($value)) {
-            throw new CborMapException('Key ' . self::describeKey($key) . ' is not an integer');
+            throw new CborException('Key ' . self::describeKey($key) . ' is not an integer');
         }
 
         return $value;
@@ -81,70 +80,70 @@ final readonly class CborMap
      * CBOR byte strings and text strings both decode to a PHP string (see {@see CborDecoder}),
      * so this serves fields of either kind; for a byte-string field it returns the raw bytes.
      *
-     * @throws CborMapException
+     * @throws CborException
      */
     public function getString(int|string $key): string
     {
         $value = $this->getValue($key);
 
         if (!is_string($value)) {
-            throw new CborMapException('Key ' . self::describeKey($key) . ' is not a string');
+            throw new CborException('Key ' . self::describeKey($key) . ' is not a string');
         }
 
         return $value;
     }
 
     /**
-     * @throws CborMapException
+     * @throws CborException
      */
     public function getBool(int|string $key): bool
     {
         $value = $this->getValue($key);
 
         if (!is_bool($value)) {
-            throw new CborMapException('Key ' . self::describeKey($key) . ' is not a boolean');
+            throw new CborException('Key ' . self::describeKey($key) . ' is not a boolean');
         }
 
         return $value;
     }
 
     /**
-     * @throws CborMapException
+     * @throws CborException
      */
     public function getMap(int|string $key): self
     {
         $value = $this->getValue($key);
 
         if (!$value instanceof self) {
-            throw new CborMapException('Key ' . self::describeKey($key) . ' is not a map');
+            throw new CborException('Key ' . self::describeKey($key) . ' is not a map');
         }
 
         return $value;
     }
 
     /**
-     * @throws CborMapException
+     * @throws CborException
      */
     public function getList(int|string $key): CborList
     {
         $value = $this->getValue($key);
 
         if (!$value instanceof CborList) {
-            throw new CborMapException('Key ' . self::describeKey($key) . ' is not a list');
+            throw new CborException('Key ' . self::describeKey($key) . ' is not a list');
         }
 
         return $value;
     }
 
     /**
-     * @throws CborMapException
+     * @throws CborException
      */
     private function getValue(int|string $key): int|string|bool|CborList|CborMap|null
     {
         $entries = $this->entriesFor($key);
 
         if (!array_key_exists($key, $entries)) {
-            throw new CborMapException('Key ' . self::describeKey($key) . ' not found');
+            throw new CborException('Key ' . self::describeKey($key) . ' not found');
         }
 
         return $entries[$key];
