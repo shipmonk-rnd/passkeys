@@ -244,11 +244,12 @@ final class CborDecoderTest extends PasskeysTestCase
     }
 
     /**
-     * The other 78 initial bytes: the four indefinite-length heads (0x5f, 0x7f, 0x9f, 0xbf) and the
-     * "break" that ends them (0xff), every tag (0xc0–0xdf), the three float widths, every other
-     * simple value (0xe0–0xfe), and every other byte that no major type assigns (0x1c–0x1f,
-     * 0x3c–0x3f, and 0x1c–0x1e of the string, array and map types). Each must be refused with its
-     * own message rather than silently falling into a neighbouring arm.
+     * The other 78 initial bytes. The CTAP2 canonical form forbids the four indefinite-length heads
+     * (0x5f, 0x7f, 0x9f, 0xbf), the "break" that ends them (0xff), and every tag (0xc0–0xdb). It
+     * allows floats (0xf9–0xfb) and the other simple values (0xe0–0xf3, 0xf7, 0xf8), but the decoder
+     * does not support them. The other bytes are not well-formed CBOR: additional information 28–30
+     * of every major type, and 31 of major types 0, 1 and 6 (0x1f, 0x3f, 0xdf). Each must be refused
+     * with its own message rather than silently falling into a neighbouring arm.
      */
     #[DataProvider('provideEveryRejectedInitialByte')]
     public function testDecodeRejectsEveryOtherInitialByte(
@@ -278,11 +279,11 @@ final class CborDecoderTest extends PasskeysTestCase
             }
 
             $message = match (true) {
-                in_array($byte, [0x5F, 0x7F, 0x9F, 0xBF, 0xFF], true) => 'Indefinite-length values are not supported',
+                in_array($byte, [0x5F, 0x7F, 0x9F, 0xBF, 0xFF], true) => 'Indefinite-length values are forbidden in CTAP2 canonical CBOR',
+                $byte >= 0xC0 && $byte <= 0xDB => 'Tagged values are forbidden in CTAP2 canonical CBOR',
                 $byte >= 0xF9 && $byte <= 0xFB => 'Floating-point values are not supported',
-                $byte >= 0xC0 && $byte <= 0xDF => 'Tagged values are not supported',
-                $byte >= 0xE0 => sprintf('Unrecognized simple value byte 0x%x', $byte),
-                default => sprintf('Unrecognized CBOR initial byte 0x%x', $byte),
+                ($byte >= 0xE0 && $byte <= 0xF3) || $byte === 0xF7 || $byte === 0xF8 => 'Simple values other than false, true and null are not supported',
+                default => sprintf('Invalid CBOR initial byte 0x%x', $byte),
             };
 
             yield "rejected 0x{$initialByte}" => [$initialByte, $message];
@@ -380,7 +381,7 @@ final class CborDecoderTest extends PasskeysTestCase
 
         yield ['62 c0 ae', 'Invalid UTF-8 string'];
 
-        yield ['a2 f4 02 03 04', 'Invalid CBOR map key type'];
+        yield ['a2 f4 02 03 04', 'CBOR map keys other than integers and strings are not supported'];
         yield ['a2 01 02 01 04', 'Duplicate CBOR map key 1'];
         yield ['a2 61 31 02 61 31 04', "Duplicate CBOR map key '1'"];
         yield ['a2 61 61 02 61 61 04', "Duplicate CBOR map key 'a'"];
@@ -412,25 +413,29 @@ final class CborDecoderTest extends PasskeysTestCase
             "Duplicate CBOR map key '" . str_repeat('a', 32) . "...'",
         ];
 
-        yield ['c2 49 01 00 00 00 00 00 00 00 00', 'Tagged values are not supported'];
-        yield ['c3 49 01 00 00 00 00 00 00 00 00', 'Tagged values are not supported'];
-        yield ['c0 74 32 30 31 33 2d 30 33 2d 32 31 54 32 30 3a 30 34 3a 30 30 5a', 'Tagged values are not supported'];
-        yield ['c1 1a 51 4b 67 b0', 'Tagged values are not supported'];
-        yield ['c1 fb 41 d4 52 d9 ec 20 00 00', 'Tagged values are not supported'];
-        yield ['d7 44 01 02 03 04', 'Tagged values are not supported'];
-        yield ['d8 18 45 64 49 45 54 46', 'Tagged values are not supported'];
-        yield ['d8 20 76 68 74 74 70 3a 2f 2f 77 77 77 2e 65 78  6 16 d7 06 c6 52 e6 36 f6 d', 'Tagged values are not supported'];
+        yield ['c2 49 01 00 00 00 00 00 00 00 00', 'Tagged values are forbidden in CTAP2 canonical CBOR'];
+        yield ['c3 49 01 00 00 00 00 00 00 00 00', 'Tagged values are forbidden in CTAP2 canonical CBOR'];
+        yield ['c0 74 32 30 31 33 2d 30 33 2d 32 31 54 32 30 3a 30 34 3a 30 30 5a', 'Tagged values are forbidden in CTAP2 canonical CBOR'];
+        yield ['c1 1a 51 4b 67 b0', 'Tagged values are forbidden in CTAP2 canonical CBOR'];
+        yield ['c1 fb 41 d4 52 d9 ec 20 00 00', 'Tagged values are forbidden in CTAP2 canonical CBOR'];
+        yield ['d7 44 01 02 03 04', 'Tagged values are forbidden in CTAP2 canonical CBOR'];
+        yield ['d8 18 45 64 49 45 54 46', 'Tagged values are forbidden in CTAP2 canonical CBOR'];
+        yield ['d8 20 76 68 74 74 70 3a 2f 2f 77 77 77 2e 65 78  6 16 d7 06 c6 52 e6 36 f6 d', 'Tagged values are forbidden in CTAP2 canonical CBOR'];
 
-        yield ['f7', 'Unrecognized simple value byte 0xf7'];
-        yield ['f0', 'Unrecognized simple value byte 0xf0'];
-        yield ['f8 ff', 'Unrecognized simple value byte 0xf8'];
+        yield ['f7', 'Simple values other than false, true and null are not supported'];
+        yield ['f0', 'Simple values other than false, true and null are not supported'];
+        yield ['f8 ff', 'Simple values other than false, true and null are not supported'];
 
         // additional information 31 marks an indefinite length only for strings, arrays and maps
-        yield ['1f', 'Unrecognized CBOR initial byte 0x1f'];
-        yield ['3f', 'Unrecognized CBOR initial byte 0x3f'];
-        yield ['df 00', 'Tagged values are not supported'];
-        yield ['ff', 'Indefinite-length values are not supported'];
-        yield ['83 01 02 ff', 'Indefinite-length values are not supported'];
+        yield ['1f', 'Invalid CBOR initial byte 0x1f'];
+        yield ['3f', 'Invalid CBOR initial byte 0x3f'];
+        yield ['df 00', 'Invalid CBOR initial byte 0xdf'];
+        yield ['ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['83 01 02 ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+
+        // additional information 28–30 is reserved
+        yield ['dc 00', 'Invalid CBOR initial byte 0xdc'];
+        yield ['fc', 'Invalid CBOR initial byte 0xfc'];
 
         yield ['f9 3c 00', 'Floating-point values are not supported'];
         yield ['fa 47 c3 50 00', 'Floating-point values are not supported'];
@@ -438,17 +443,17 @@ final class CborDecoderTest extends PasskeysTestCase
         yield ['83 01 02 f9 7e 00', 'Floating-point values are not supported'];
         yield ['a1 61 61 fb 7f f0 00 00 00 00 00 00', 'Floating-point values are not supported'];
 
-        yield ['5f 42 01 02 43 03 04 05 ff', 'Indefinite-length values are not supported'];
-        yield ['7f 65 73 74 72 65 61 64 6d 69 6e 67 ff', 'Indefinite-length values are not supported'];
-        yield ['9f ff', 'Indefinite-length values are not supported'];
-        yield ['9f 01 82 02 03 82 04 05 ff', 'Indefinite-length values are not supported'];
-        yield ['9f 01 82 02 03 9f 04 05 ff ff', 'Indefinite-length values are not supported'];
-        yield ['83 01 82 02 03 9f 04 05 ff', 'Indefinite-length values are not supported'];
-        yield ['83 01 9f 02 03 ff 82 04 05', 'Indefinite-length values are not supported'];
-        yield ['9f 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 18 18 19 ff', 'Indefinite-length values are not supported'];
-        yield ['bf 61 61 01 61 62 9f 02 03 ff ff', 'Indefinite-length values are not supported'];
-        yield ['82 61 61 bf 61 62 61 63 ff', 'Indefinite-length values are not supported'];
-        yield ['bf 63 46 75 6e f5 63 41 6d 74 21 ff', 'Indefinite-length values are not supported'];
+        yield ['5f 42 01 02 43 03 04 05 ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['7f 65 73 74 72 65 61 64 6d 69 6e 67 ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['9f ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['9f 01 82 02 03 82 04 05 ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['9f 01 82 02 03 9f 04 05 ff ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['83 01 82 02 03 9f 04 05 ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['83 01 9f 02 03 ff 82 04 05', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['9f 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 18 18 19 ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['bf 61 61 01 61 62 9f 02 03 ff ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['82 61 61 bf 61 62 61 63 ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
+        yield ['bf 63 46 75 6e f5 63 41 6d 74 21 ff', 'Indefinite-length values are forbidden in CTAP2 canonical CBOR'];
 
         // one level past the maximum accepted depth: unbounded recursion would otherwise crash the process
         yield 'nesting past the maximum depth' => [str_repeat('81 ', 17) . '00', 'Maximum CBOR nesting depth of 16 exceeded'];

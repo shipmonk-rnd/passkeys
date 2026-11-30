@@ -18,8 +18,9 @@ use function substr;
  * WebAuthn specification.
  *
  * It targets the {@link https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-errata-20220621.html#ctap2-canonical-cbor-encoding-form CTAP2 canonical CBOR encoding form}:
- * it does not support indefinite-length values, tagged values or floating-point values, and
- * rejects duplicate map keys.
+ * it rejects indefinite-length values and tags, which that form forbids, and duplicate map keys.
+ * It does not support floating-point values, simple values other than false, true and null, or map
+ * keys other than integers and strings: these are valid in that form, but WebAuthn does not use them.
  * It does not, however, fully enforce canonicalness — it accepts non-minimal integer/length
  * encodings and out-of-order map keys. That is deliberate: WebAuthn signature verification does
  * not depend on the exact CBOR byte encoding (COSE keys are re-encoded to DER before use), so
@@ -129,14 +130,17 @@ final class CborDecoder
                 0xf5 => true,
                 0xf6 => null,
 
-                // unsupported
+                // forbidden by the CTAP2 canonical form
                 0x5f, 0x7f, 0x9f, 0xbf, // indefinite-length byte string, text string, array, map
-                0xff => throw new InvalidCborException('Indefinite-length values are not supported'), // "break" that ends them
+                0xff => throw new InvalidCborException('Indefinite-length values are forbidden in CTAP2 canonical CBOR'), // "break" that ends them
+
+                // allowed by the CTAP2 canonical form, but not supported
                 0xf9, 0xfa, 0xfb => throw new InvalidCborException('Floating-point values are not supported'),
+
                 default => match (true) {
-                    ($byte >> 5) === 6 => throw new InvalidCborException('Tagged values are not supported'),
-                    ($byte >> 5) === 7 => throw new InvalidCborException('Unrecognized simple value byte 0x' . dechex($byte)),
-                    default => throw new InvalidCborException('Unrecognized CBOR initial byte 0x' . dechex($byte)),
+                    $byte >= 0xc0 && $byte <= 0xdb => throw new InvalidCborException('Tagged values are forbidden in CTAP2 canonical CBOR'),
+                    $byte >= 0xe0 && $byte <= 0xf8 => throw new InvalidCborException('Simple values other than false, true and null are not supported'),
+                    default => throw new InvalidCborException('Invalid CBOR initial byte 0x' . dechex($byte)), // not well-formed
                 },
             };
 
@@ -194,7 +198,7 @@ final class CborDecoder
                 $stringKeyed[$key] = $value;
 
             } else {
-                throw new InvalidCborException('Invalid CBOR map key type');
+                throw new InvalidCborException('CBOR map keys other than integers and strings are not supported');
             }
         }
 
