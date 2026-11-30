@@ -29,7 +29,9 @@ use function strlen;
  * against the credential public key — which clients pass through unmodified even when the relying
  * party asked for `attestation: "none"` (§5.1.3). Every other format, including `packed` with an
  * `x5c` certificate chain, is rejected as unsupported; that trust-path evaluation is a planned
- * later layer.
+ * later layer. An attestation statement that is not a map (e.g. the array of the `compound` format,
+ * §8.9) fails as a malformed response: under `attestation: "none"` a client sends only `none` or
+ * `packed` self attestation (§5.1.3), and both are maps.
  *
  * The library holds no state: expectations are passed in per ceremony and credential records are
  * read through a caller-supplied {@see CredentialStore}. Persisting new records and the updated

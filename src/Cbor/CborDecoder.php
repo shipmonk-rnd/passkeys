@@ -27,7 +27,8 @@ use function is_string;
  *
  * Maps decode to {@see CborMap}, which keeps integer keys apart from string keys: the integer key 1
  * and the text key "1" are different entries, and neither can replace the other. A plain PHP array
- * would merge them, because PHP turns the string offset "1" into the integer offset 1.
+ * would merge them, because PHP turns the string offset "1" into the integer offset 1. Byte-string
+ * and text-string keys still share one key space, so {h'61': 1, "a": 2} is a duplicate key.
  */
 final class CborDecoder
 {

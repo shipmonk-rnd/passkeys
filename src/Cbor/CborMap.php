@@ -11,8 +11,12 @@ use function is_string;
  * A decoded CBOR map, read by key with typed getters. A CBOR array is not a map.
  *
  * Integer keys and string keys are separate: the integer key 1 and the text key "1" are two
- * different entries, as in CBOR itself. A plain PHP array cannot keep them apart, because PHP turns
- * the numeric string offset "1" into the integer offset 1. So each kind of key has its own array.
+ * different entries. A plain PHP array cannot keep them apart, because PHP turns the numeric string
+ * offset "1" into the integer offset 1. So each kind of key has its own array. Error messages show
+ * an integer key without quotes (1) and a string key in quotes ('1').
+ *
+ * Byte-string and text-string keys share one key space, because both decode to a PHP string (see
+ * {@see CborDecoder}): a lookup of the text key "a" also finds the byte-string key h'61'.
  */
 final readonly class CborMap
 {
@@ -64,7 +68,7 @@ final readonly class CborMap
         $value = $this->getMixed($key);
 
         if (!is_int($value)) {
-            throw new CborMapException("Key '$key' is not an integer");
+            throw new CborMapException('Key ' . self::describeKey($key) . ' is not an integer');
         }
 
         return $value;
@@ -81,7 +85,7 @@ final readonly class CborMap
         $value = $this->getMixed($key);
 
         if (!is_string($value)) {
-            throw new CborMapException("Key '$key' is not a string");
+            throw new CborMapException('Key ' . self::describeKey($key) . ' is not a string');
         }
 
         return $value;
@@ -95,7 +99,7 @@ final readonly class CborMap
         $value = $this->getMixed($key);
 
         if (!$value instanceof self) {
-            throw new CborMapException("Key '$key' is not a map");
+            throw new CborMapException('Key ' . self::describeKey($key) . ' is not a map');
         }
 
         return $value;
@@ -109,7 +113,7 @@ final readonly class CborMap
         $entries = $this->entriesFor($key);
 
         if (!array_key_exists($key, $entries)) {
-            throw new CborMapException("Key '$key' not found");
+            throw new CborMapException('Key ' . self::describeKey($key) . ' not found');
         }
 
         return $entries[$key];
@@ -121,6 +125,11 @@ final readonly class CborMap
     private function entriesFor(int|string $key): array
     {
         return is_int($key) ? $this->intKeyed : $this->stringKeyed;
+    }
+
+    private static function describeKey(int|string $key): string
+    {
+        return is_int($key) ? "{$key}" : "'{$key}'";
     }
 
 }

@@ -94,8 +94,8 @@ final class CoseKeyTest extends CryptoTestCase
     }
 
     /**
-     * COSE key labels are integers: WebAuthn §6.5.1 allows only the required parameters and "alg".
-     * Text labels that look like the integer labels ("1", "3", "-1", "-2") are different keys, so
+     * WebAuthn §6.5.1 allows only the required COSE key parameters and "alg", and all of them have
+     * integer labels. Text labels that look like them ("1", "3", "-1", "-2") are different keys, so
      * such a key has no "kty" and must not load as a valid key.
      */
     public function testFromBytesRejectsNumericTextLabels(): void
