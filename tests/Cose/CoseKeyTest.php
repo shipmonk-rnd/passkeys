@@ -94,6 +94,36 @@ final class CoseKeyTest extends CryptoTestCase
     }
 
     /**
+     * COSE key labels are integers: WebAuthn §6.5.1 allows only the required parameters and "alg".
+     * Text labels that look like the integer labels ("1", "3", "-1", "-2") are different keys, so
+     * such a key has no "kty" and must not load as a valid key.
+     */
+    public function testFromBytesRejectsNumericTextLabels(): void
+    {
+        [$coseKey] = self::generateCoseKeyPair(CoseAlgorithmIdentifier::EdDSA);
+        self::assertInstanceOf(CoseOkpKey::class, $coseKey);
+
+        $integerLabels = "\xa4"
+            . "\x01\x01" // 1 (kty): OKP
+            . "\x03\x27" // 3 (alg): EdDSA (-8)
+            . "\x20\x06" // -1 (crv): Ed25519
+            . "\x21\x58\x20" . $coseKey->x; // -2 (x)
+
+        $textLabels = "\xa4"
+            . "\x61" . '1' . "\x01"
+            . "\x61" . '3' . "\x27"
+            . "\x62" . '-1' . "\x06"
+            . "\x62" . '-2' . "\x58\x20" . $coseKey->x;
+
+        self::assertInstanceOf(CoseOkpKey::class, CoseKey::fromBytes($integerLabels));
+        self::assertException(
+            CoseKeyException::class,
+            'Malformed COSE key',
+            static fn () => CoseKey::fromBytes($textLabels),
+        );
+    }
+
+    /**
      * @param array<int, int|string> $entries
      */
     #[DataProvider('provideInvalidKeys')]

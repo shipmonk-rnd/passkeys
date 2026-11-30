@@ -6,6 +6,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ShipMonk\Passkeys\Binary\BytesReader;
 use ShipMonk\Passkeys\Cbor\CborDecoder;
+use ShipMonk\Passkeys\Cbor\CborMap;
 use ShipMonk\Passkeys\Cbor\InvalidCborException;
 use ShipMonk\PasskeysTests\PasskeysTestCase;
 use function array_fill;
@@ -14,6 +15,7 @@ use function sprintf;
 use function str_repeat;
 use function str_replace;
 use function substr;
+use function var_export;
 use const JSON_THROW_ON_ERROR;
 
 #[CoversClass(CborDecoder::class)]
@@ -32,7 +34,7 @@ final class CborDecoderTest extends PasskeysTestCase
             return CborDecoder::decode($reader);
         });
 
-        self::assertSame($expected, $actual);
+        self::assertDecodedSame($expected, $actual);
     }
 
     /**
@@ -92,15 +94,20 @@ final class CborDecoderTest extends PasskeysTestCase
         yield ['9b 00 00 00 00 00 00 00 03 01 02 03', [1, 2, 3]];
 
         // maps
-        yield ['a0', []];
-        yield ['a2 01 02 03 04', [1 => 2, 3 => 4]];
-        yield ['a2 61 61 01 61 62 82 02 03', ['a' => 1, 'b' => [2, 3]]];
-        yield ['82 61 61 a1 61 62 61 63', ['a', ['b' => 'c']]];
-        yield ['a5 61 61 61 41 61 62 61 42 61 63 61 43 61 64 61 44 61 65 61 45', ['a' => 'A', 'b' => 'B', 'c' => 'C', 'd' => 'D', 'e' => 'E']];
-        yield ['b8 02 01 02 03 04', [1 => 2, 3 => 4]];
-        yield ['b9 00 02 01 02 03 04', [1 => 2, 3 => 4]];
-        yield ['ba 00 00 00 02 01 02 03 04', [1 => 2, 3 => 4]];
-        yield ['bb 00 00 00 00 00 00 00 02 01 02 03 04', [1 => 2, 3 => 4]];
+        yield ['a0', new CborMap([], [])];
+        yield ['a2 01 02 03 04', new CborMap([1 => 2, 3 => 4], [])];
+        yield ['a2 61 61 01 61 62 82 02 03', new CborMap([], ['a' => 1, 'b' => [2, 3]])];
+        yield ['82 61 61 a1 61 62 61 63', ['a', new CborMap([], ['b' => 'c'])]];
+        yield ['a5 61 61 61 41 61 62 61 42 61 63 61 43 61 64 61 44 61 65 61 45', new CborMap([], ['a' => 'A', 'b' => 'B', 'c' => 'C', 'd' => 'D', 'e' => 'E'])];
+        yield ['b8 02 01 02 03 04', new CborMap([1 => 2, 3 => 4], [])];
+        yield ['b9 00 02 01 02 03 04', new CborMap([1 => 2, 3 => 4], [])];
+        yield ['ba 00 00 00 02 01 02 03 04', new CborMap([1 => 2, 3 => 4], [])];
+        yield ['bb 00 00 00 00 00 00 00 02 01 02 03 04', new CborMap([1 => 2, 3 => 4], [])];
+
+        // integer and string keys are different keys, also when the string looks like a number
+        yield 'integer key 1 and text key "1"' => ['a2 01 61 41 61 31 61 42', new CborMap([1 => 'A'], ['1' => 'B'])];
+        yield 'integer key -1 and text key "-1"' => ['a2 20 61 41 62 2d 31 61 42', new CborMap([-1 => 'A'], ['-1' => 'B'])];
+        yield 'text key "1" alone' => ['a1 61 31 02', new CborMap([], ['1' => 2])];
 
         // literals
         yield ['f4', false];
@@ -134,7 +141,7 @@ final class CborDecoderTest extends PasskeysTestCase
             return CborDecoder::decode($reader);
         });
 
-        self::assertSame($expected, $actual);
+        self::assertDecodedSame($expected, $actual);
     }
 
     /**
@@ -218,14 +225,14 @@ final class CborDecoderTest extends PasskeysTestCase
 
             yield sprintf('map 0x%02x', $byte) => [
                 sprintf('%02x', $byte) . $pairs,
-                array_fill(0, $count, 0),
+                new CborMap(array_fill(0, $count, 0), []),
             ];
         }
 
-        yield 'map 1-byte count' => ['b8 02 00 00 01 00', [0, 0]];
-        yield 'map 2-byte count' => ['b9 00 02 00 00 01 00', [0, 0]];
-        yield 'map 4-byte count' => ['ba 00 00 00 02 00 00 01 00', [0, 0]];
-        yield 'map 8-byte count' => ['bb 00 00 00 00 00 00 00 02 00 00 01 00', [0, 0]];
+        yield 'map 1-byte count' => ['b8 02 00 00 01 00', new CborMap([0, 0], [])];
+        yield 'map 2-byte count' => ['b9 00 02 00 00 01 00', new CborMap([0, 0], [])];
+        yield 'map 4-byte count' => ['ba 00 00 00 02 00 00 01 00', new CborMap([0, 0], [])];
+        yield 'map 8-byte count' => ['bb 00 00 00 00 00 00 00 02 00 00 01 00', new CborMap([0, 0], [])];
 
         // major type 7: the three literals we support.
         yield 'literal false' => ['f4', false];
@@ -293,7 +300,13 @@ final class CborDecoderTest extends PasskeysTestCase
             },
         );
 
-        self::assertSame([0 => [0 => [0 => [0 => [0 => [0 => [0 => [0 => [0 => [0 => [0 => [0 => [0 => [0 => [0 => [0 => 0]]]]]]]]]]]]]]]], $decoded);
+        $expected = 0;
+
+        for ($i = 0; $i < 16; $i++) {
+            $expected = new CborMap([0 => $expected], []);
+        }
+
+        self::assertDecodedSame($expected, $decoded);
 
         $this->assertDecodeFails(str_repeat('a1 00 ', 17) . '00', 'Maximum CBOR nesting depth of 16 exceeded');
     }
@@ -317,6 +330,19 @@ final class CborDecoderTest extends PasskeysTestCase
     ): void
     {
         $this->assertDecodeFails($data, $message);
+    }
+
+    /**
+     * Maps decode to {@see CborMap} objects, which assertSame() compares by identity. The output of
+     * var_export() shows the whole structure, including the type of each value and which key array
+     * of a map holds each entry, so comparing it is as strict as assertSame() on plain values.
+     */
+    private static function assertDecodedSame(
+        mixed $expected,
+        mixed $actual,
+    ): void
+    {
+        self::assertSame(var_export($expected, true), var_export($actual, true));
     }
 
     private function assertDecodeFails(
@@ -352,6 +378,11 @@ final class CborDecoderTest extends PasskeysTestCase
 
         yield ['a2 f4 02 03 04', 'Invalid CBOR map key type'];
         yield ['a2 01 02 01 04', 'Duplicate CBOR map key 1'];
+        yield ['a2 61 31 02 61 31 04', "Duplicate CBOR map key '1'"];
+        yield ['a2 61 61 02 61 61 04', "Duplicate CBOR map key 'a'"];
+
+        // byte strings and text strings decode to the same PHP string, so as keys they still clash
+        yield 'byte-string key and text key with the same bytes' => ['a2 41 61 02 61 61 04', "Duplicate CBOR map key 'a'"];
 
         yield ['c2 49 01 00 00 00 00 00 00 00 00', 'Tagged values are not supported'];
         yield ['c3 49 01 00 00 00 00 00 00 00 00', 'Tagged values are not supported'];

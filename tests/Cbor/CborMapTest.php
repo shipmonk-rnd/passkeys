@@ -24,8 +24,13 @@ final class CborMapTest extends PasskeysTestCase
 
     private static function sampleMap(): CborMap
     {
+        return self::mapFromHex(self::SAMPLE_MAP_HEX);
+    }
+
+    private static function mapFromHex(string $hex): CborMap
+    {
         return BytesReader::read(
-            self::bytesFromHex(self::SAMPLE_MAP_HEX),
+            self::bytesFromHex($hex),
             static fn (BytesReader $reader): CborMap => CborMap::fromBytesReader($reader),
         );
     }
@@ -51,15 +56,62 @@ final class CborMapTest extends PasskeysTestCase
         self::assertFalse($map->has('absent'));
     }
 
+    /**
+     * CBOR keeps the integer key 1 and the text key "1" apart, and so does the map, although PHP
+     * would turn the string offset "1" into the integer offset 1.
+     */
+    public function testIntegerAndNumericTextKeysAreSeparate(): void
+    {
+        $map = self::mapFromHex('a2 01 02 61 31 63 6f 6e 65'); // {1: 2, "1": "one"}
+
+        self::assertSame(2, $map->getInt(1));
+        self::assertSame('one', $map->getString('1'));
+    }
+
+    public function testNumericTextKeyIsNotFoundAsIntegerKey(): void
+    {
+        $map = self::mapFromHex('a1 61 31 02'); // {"1": 2}
+
+        self::assertTrue($map->has('1'));
+        self::assertFalse($map->has(1));
+        self::assertSame(2, $map->getInt('1'));
+        self::assertException(CborMapException::class, "Key '1' not found", static fn () => $map->getInt(1));
+    }
+
+    public function testIntegerKeyIsNotFoundAsNumericTextKey(): void
+    {
+        $map = self::mapFromHex('a1 01 02'); // {1: 2}
+
+        self::assertTrue($map->has(1));
+        self::assertFalse($map->has('1'));
+        self::assertSame(2, $map->getInt(1));
+        self::assertException(CborMapException::class, "Key '1' not found", static fn () => $map->getInt('1'));
+    }
+
     public function testIsEmpty(): void
     {
         self::assertFalse(self::sampleMap()->isEmpty());
+        self::assertFalse(self::mapFromHex('a1 01 02')->isEmpty()); // integer keys only
+        self::assertFalse(self::mapFromHex('a1 61 61 02')->isEmpty()); // text keys only
+        self::assertTrue(self::mapFromHex('a0')->isEmpty());
+    }
 
-        $emptyMap = BytesReader::read(
-            self::bytesFromHex('a0'),
-            static fn (BytesReader $reader): CborMap => CborMap::fromBytesReader($reader),
-        );
-        self::assertTrue($emptyMap->isEmpty());
+    /**
+     * A CBOR array reads as a map keyed by index, so the `compound` attestation format (whose
+     * attestation statement is an array) is reported as unsupported rather than as malformed.
+     */
+    public function testArrayReadsAsMapKeyedByIndex(): void
+    {
+        $array = self::mapFromHex('82 0a 0b'); // [10, 11]
+
+        self::assertSame(10, $array->getInt(0));
+        self::assertSame(11, $array->getInt(1));
+        self::assertFalse($array->has('1'));
+
+        $nested = self::mapFromHex('a1 01 81 05'); // {1: [5]}
+
+        self::assertSame(5, $nested->getMap(1)->getInt(0));
+        self::assertTrue(self::mapFromHex('a1 01 80')->getMap(1)->isEmpty()); // {1: []}
     }
 
     public function testMissingKeyThrows(): void
