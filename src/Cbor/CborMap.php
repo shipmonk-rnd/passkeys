@@ -19,16 +19,15 @@ use function is_string;
  * Byte-string and text-string keys share one key space, because both decode to a PHP string (see
  * {@see CborDecoder}): a lookup of the text key "a" also finds the byte-string key h'61'.
  *
- * @phpstan-import-type CborValue from CborDecoder
  * @api
  */
 final readonly class CborMap
 {
 
     /**
-     * @param array<int, CborValue>       $intKeyed    values under integer keys
-     * @param array<array-key, CborValue> $stringKeyed values under byte-string or text-string keys (PHP
-     *                                                 stores a numeric string key such as "1" as an int)
+     * @param array<int, int|string|bool|CborList|CborMap|null>       $intKeyed    values under integer keys
+     * @param array<array-key, int|string|bool|CborList|CborMap|null> $stringKeyed values under byte-string or text-string keys (PHP
+     *                                                                             stores a numeric string key such as "1" as an int)
      *
      * @internal read maps with {@see self::fromBytesReader()}
      */
@@ -138,8 +137,6 @@ final readonly class CborMap
     }
 
     /**
-     * @return CborValue
-     *
      * @throws CborMapException
      */
     private function getValue(int|string $key): int|string|bool|CborList|CborMap|null
@@ -154,7 +151,7 @@ final readonly class CborMap
     }
 
     /**
-     * @return array<array-key, CborValue>
+     * @return array<array-key, int|string|bool|CborList|CborMap|null>
      */
     private function entriesFor(int|string $key): array
     {

@@ -35,8 +35,6 @@ use function substr;
  * replace the other. A plain PHP array would merge them, because PHP turns the string offset "1"
  * into the integer offset 1. Byte-string and text-string keys still share one key space, so
  * {h'61': 1, "a": 2} is a duplicate key.
- *
- * @phpstan-type CborValue int|string|bool|CborList|CborMap|null
  */
 final class CborDecoder
 {

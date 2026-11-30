@@ -15,14 +15,13 @@ use function is_string;
  * A list is read through {@see CborMap::getList()}, so its getters throw the same
  * {@see CborMapException} as the getters of the map.
  *
- * @phpstan-import-type CborValue from CborDecoder
  * @api
  */
 final readonly class CborList implements Countable
 {
 
     /**
-     * @param list<CborValue> $items
+     * @param list<int|string|bool|CborList|CborMap|null> $items
      *
      * @internal read lists with {@see CborMap::getList()}
      */
@@ -114,8 +113,6 @@ final readonly class CborList implements Countable
     }
 
     /**
-     * @return CborValue
-     *
      * @throws CborMapException
      */
     private function getValue(int $index): int|string|bool|CborList|CborMap|null
