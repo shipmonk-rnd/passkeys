@@ -4,6 +4,7 @@ namespace ShipMonk\PasskeysTests\Cose;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use ShipMonk\Passkeys\Cose\CoseAkpKey;
 use ShipMonk\Passkeys\Cose\CoseAlgorithmIdentifier;
 use ShipMonk\Passkeys\Cose\CoseEc2Key;
 use ShipMonk\Passkeys\Cose\CoseKey;
@@ -13,11 +14,13 @@ use ShipMonk\Passkeys\Cose\CoseRsaKey;
 use ShipMonk\PasskeysTests\CryptoTestCase;
 use function bin2hex;
 use function str_pad;
+use function str_repeat;
 
 #[CoversClass(CoseKey::class)]
 #[CoversClass(CoseEc2Key::class)]
 #[CoversClass(CoseOkpKey::class)]
 #[CoversClass(CoseRsaKey::class)]
+#[CoversClass(CoseAkpKey::class)]
 final class CoseKeyTest extends CryptoTestCase
 {
 
@@ -32,6 +35,18 @@ final class CoseKeyTest extends CryptoTestCase
         yield 'RSA / RS256' => [CoseAlgorithmIdentifier::RS256, CoseRsaKey::class];
         yield 'Ed25519 / EdDSA' => [CoseAlgorithmIdentifier::EdDSA, CoseOkpKey::class];
         yield 'Ed448' => [CoseAlgorithmIdentifier::Ed448, CoseOkpKey::class];
+        yield 'ML-DSA-44' => [CoseAlgorithmIdentifier::ML_DSA_44, CoseAkpKey::class];
+        yield 'ML-DSA-65' => [CoseAlgorithmIdentifier::ML_DSA_65, CoseAkpKey::class];
+        yield 'ML-DSA-87' => [CoseAlgorithmIdentifier::ML_DSA_87, CoseAkpKey::class];
+    }
+
+    /**
+     * The test environment has OpenSSL 3.5 or later; with an older OpenSSL this is false and the
+     * ML-DSA tests fail.
+     */
+    public function testMlDsaIsSupported(): void
+    {
+        self::assertTrue(CoseAkpKey::isSupported());
     }
 
     /**
@@ -325,6 +340,31 @@ final class CoseKeyTest extends CryptoTestCase
         yield 'OKP wrong Ed448 key length' => [
             'OKP curve 7 requires 57-byte public key',
             [1 => CoseOkpKey::KTY, 3 => CoseAlgorithmIdentifier::Ed448, -1 => CoseOkpKey::CRV_ED448, -2 => $x],
+        ];
+
+        yield 'unsupported AKP algorithm' => [
+            'Unsupported AKP algorithm -7',
+            [1 => CoseAkpKey::KTY, 3 => CoseAlgorithmIdentifier::ES256, -1 => str_repeat("\x01", 1_312)],
+        ];
+
+        yield 'AKP ML-DSA-44 key one byte short' => [
+            'AKP algorithm -48 requires 1312-byte public key',
+            [1 => CoseAkpKey::KTY, 3 => CoseAlgorithmIdentifier::ML_DSA_44, -1 => str_repeat("\x01", 1_311)],
+        ];
+
+        yield 'AKP ML-DSA-44 key one byte long' => [
+            'AKP algorithm -48 requires 1312-byte public key',
+            [1 => CoseAkpKey::KTY, 3 => CoseAlgorithmIdentifier::ML_DSA_44, -1 => str_repeat("\x01", 1_313)],
+        ];
+
+        yield 'AKP ML-DSA-65 with an ML-DSA-44 key' => [
+            'AKP algorithm -49 requires 1952-byte public key',
+            [1 => CoseAkpKey::KTY, 3 => CoseAlgorithmIdentifier::ML_DSA_65, -1 => str_repeat("\x01", 1_312)],
+        ];
+
+        yield 'AKP ML-DSA-87 with an ML-DSA-65 key' => [
+            'AKP algorithm -50 requires 2592-byte public key',
+            [1 => CoseAkpKey::KTY, 3 => CoseAlgorithmIdentifier::ML_DSA_87, -1 => str_repeat("\x01", 1_952)],
         ];
     }
 

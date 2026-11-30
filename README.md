@@ -18,6 +18,7 @@ is public but considered [low-level API](#low-level-api).
 
 - **64-bit PHP 8.4+**
 - `ext-openssl` built with **OpenSSL 3.0+** for Ed25519 and Ed448 support
+- **OpenSSL 3.5+** only for the optional post-quantum [ML-DSA](#post-quantum-passkeys-ml-dsa) algorithms
 
 ## Installation
 
@@ -155,6 +156,51 @@ The defaults are right for passkeys: user verification `required`, discoverable 
 To change any of them, subclass `PasskeyFlow` and override the corresponding protected method
 (`getUserVerificationRequirement()`, `getAllowedAlgorithms()`, `getResidentKeyRequirement()`,
 `getTimeout()`, `isCrossOriginAllowed()`, `getAllowedTopOrigins()`, `generateChallenge()`).
+
+#### Post-quantum passkeys (ML-DSA)
+
+The library verifies ML-DSA signatures ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)) with
+the COSE identifiers of [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html). Some credential
+managers (for example [1Password](https://1password.com/blog/post-quantum-passkeys)) create an ML-DSA
+passkey when the relying party offers ML-DSA in `pubKeyCredParams`.
+
+ML-DSA is not in the defaults. To offer it, put it first in `getAllowedAlgorithms()`: the
+authenticator uses the first algorithm in the list that it supports.
+
+```php
+use ShipMonk\Passkeys\Cose\CoseAkpKey;
+use ShipMonk\Passkeys\Cose\CoseAlgorithmIdentifier;
+use ShipMonk\Passkeys\PasskeyFlow;
+
+final class AppPasskeyFlow extends PasskeyFlow
+{
+    protected function getAllowedAlgorithms(): array
+    {
+        $classical = [CoseAlgorithmIdentifier::ES256, CoseAlgorithmIdentifier::RS256, CoseAlgorithmIdentifier::EdDSA];
+
+        return CoseAkpKey::isSupported()
+            ? [CoseAlgorithmIdentifier::ML_DSA_44, ...$classical]
+            : $classical;
+    }
+}
+```
+
+Before you turn it on:
+
+- ML-DSA needs **OpenSSL 3.5+** at runtime. With an older OpenSSL, an ML-DSA key cannot be loaded:
+  registration fails, and a stored ML-DSA passkey cannot sign in (`unusable_credential_key`). So
+  every server that verifies your passkeys must have OpenSSL 3.5+ before you store the first one.
+  `CoseAkpKey::isSupported()` checks the OpenSSL that PHP loaded, not the version PHP was built with.
+- Keys and signatures are much larger than ECDSA ones (P-256: a 77-byte `toBytes()` key, a ~72-byte signature).
+  Make sure that your credential storage holds the larger keys:
+
+  | Algorithm | `toBytes()` key | Signature |
+  |---|---:|---:|
+  | ML-DSA-44 | 1322 B | 2420 B |
+  | ML-DSA-65 | 1962 B | 3309 B |
+  | ML-DSA-87 | 2602 B | 4627 B |
+
+- An ML-DSA passkey is not hybrid: it has no classical signature next to the ML-DSA one.
 
 #### Username-enumeration hardening
 
@@ -335,6 +381,9 @@ Signatures are verified through `ext-openssl` with the COSE algorithm identifier
 | `-257` | `CoseAlgorithmIdentifier::RS256` | RSASSA-PKCS1-v1_5 w/ SHA-256 |
 | `-8`   | `CoseAlgorithmIdentifier::EdDSA` | EdDSA (restricted to Ed25519 per WebAuthn [§5.8.5](https://www.w3.org/TR/webauthn-3/#sctn-alg-identifier)) |
 | `-53`  | `CoseAlgorithmIdentifier::Ed448` | EdDSA w/ Ed448, fully specified (RFC 9864) |
+| `-48`  | `CoseAlgorithmIdentifier::ML_DSA_44` | ML-DSA-44, post-quantum (RFC 9964); needs OpenSSL 3.5+ |
+| `-49`  | `CoseAlgorithmIdentifier::ML_DSA_65` | ML-DSA-65, post-quantum (RFC 9964); needs OpenSSL 3.5+ |
+| `-50`  | `CoseAlgorithmIdentifier::ML_DSA_87` | ML-DSA-87, post-quantum (RFC 9964); needs OpenSSL 3.5+ |
 
 ### Credential key checks and limits
 

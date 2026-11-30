@@ -73,6 +73,7 @@ abstract readonly class CoseKey
             CoseOkpKey::KTY => CoseOkpKey::fromCborMap($map),
             CoseEc2Key::KTY => CoseEc2Key::fromCborMap($map),
             CoseRsaKey::KTY => CoseRsaKey::fromCborMap($map),
+            CoseAkpKey::KTY => CoseAkpKey::fromCborMap($map),
             default => throw new CoseKeyException("Unsupported COSE key type {$kty}"),
         };
     }
@@ -107,8 +108,9 @@ abstract readonly class CoseKey
      * For ECDSA algorithms the signature is expected in the ASN.1 DER form
      * (Ecdsa-Sig-Value) produced by authenticators; for RSASSA-PKCS1-v1_5 it is the
      * raw signature; for EdDSA it is the raw Ed25519 (64-byte) or Ed448 (114-byte)
-     * signature. All are what
-     * {@see \openssl_verify()} consumes directly (EdDSA requires OpenSSL 3.0 / PHP 8.4).
+     * signature; for ML-DSA it is the raw FIPS 204 signature. All are what
+     * {@see \openssl_verify()} consumes directly (EdDSA requires OpenSSL 3.0 / PHP 8.4,
+     * ML-DSA requires OpenSSL 3.5).
      *
      * @see https://www.rfc-editor.org/rfc/rfc9053.html signature algorithms
      */
@@ -127,7 +129,7 @@ abstract readonly class CoseKey
 
     /**
      * The OpenSSL message-digest algorithm to verify with — an OPENSSL_ALGO_* constant,
-     * or 0 for pure signature schemes (EdDSA), which take no separate digest.
+     * or 0 for pure signature schemes (EdDSA, ML-DSA), which take no separate digest.
      */
     abstract protected function getOpenSslAlgorithm(): int;
 

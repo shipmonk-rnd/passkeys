@@ -467,6 +467,8 @@ class PasskeyFlow
     /**
      * The COSE algorithms offered at registration, best first, and enforced on the attested key
      * (WebAuthn §7.1 step 20). The default triple covers what real-world authenticators produce.
+     * The post-quantum ML-DSA algorithms are opt-in: they need OpenSSL 3.5+ on every server that
+     * verifies the passkeys ({@see \ShipMonk\Passkeys\Cose\CoseAkpKey::isSupported()}).
      *
      * @return non-empty-list<CoseAlgorithmIdentifier::*>
      */

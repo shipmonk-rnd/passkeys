@@ -103,6 +103,9 @@ final class FakeAuthenticatorTest extends PasskeysTestCase
         yield 'RS256' => [CoseAlgorithmIdentifier::RS256];
         yield 'EdDSA' => [CoseAlgorithmIdentifier::EdDSA];
         yield 'Ed448' => [CoseAlgorithmIdentifier::Ed448];
+        yield 'ML-DSA-44' => [CoseAlgorithmIdentifier::ML_DSA_44];
+        yield 'ML-DSA-65' => [CoseAlgorithmIdentifier::ML_DSA_65];
+        yield 'ML-DSA-87' => [CoseAlgorithmIdentifier::ML_DSA_87];
     }
 
     #[DataProvider('provideDiscoverableAllowLists')]
