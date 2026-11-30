@@ -97,21 +97,36 @@ final class CborMapTest extends PasskeysTestCase
     }
 
     /**
-     * A CBOR array reads as a map keyed by index, so the `compound` attestation format (whose
-     * attestation statement is an array) is reported as unsupported rather than as malformed.
+     * A CBOR array is not a map, also when it is empty: `[]` must not pass as an empty map.
      */
-    public function testArrayReadsAsMapKeyedByIndex(): void
+    public function testArrayIsNotAMap(): void
     {
-        $array = self::mapFromHex('82 0a 0b'); // [10, 11]
+        self::assertException(CborMapException::class, 'CBOR value is not a map', static fn () => self::mapFromHex('82 0a 0b')); // [10, 11]
+        self::assertException(CborMapException::class, 'CBOR value is not a map', static fn () => self::mapFromHex('80')); // []
 
-        self::assertSame(10, $array->getInt(0));
-        self::assertSame(11, $array->getInt(1));
-        self::assertFalse($array->has('1'));
+        $map = self::mapFromHex('a2 01 81 05 02 80'); // {1: [5], 2: []}
 
-        $nested = self::mapFromHex('a1 01 81 05'); // {1: [5]}
+        self::assertException(CborMapException::class, "Key '1' is not a map", static fn () => $map->getMap(1));
+        self::assertException(CborMapException::class, "Key '2' is not a map", static fn () => $map->getMap(2));
+    }
 
-        self::assertSame(5, $nested->getMap(1)->getInt(0));
-        self::assertTrue(self::mapFromHex('a1 01 80')->getMap(1)->isEmpty()); // {1: []}
+    public function testGetMapOrArray(): void
+    {
+        $map = self::mapFromHex('a3 01 82 05 a0 02 a1 03 04 06 07'); // {1: [5, {}], 2: {3: 4}, 6: 7}
+
+        $array = $map->getMapOrArray(1);
+        self::assertIsList($array);
+        self::assertCount(2, $array);
+        self::assertSame(5, $array[0]);
+        self::assertInstanceOf(CborMap::class, $array[1]);
+        self::assertTrue($array[1]->isEmpty());
+
+        $nestedMap = $map->getMapOrArray(2);
+        self::assertInstanceOf(CborMap::class, $nestedMap);
+        self::assertSame(4, $nestedMap->getInt(3));
+
+        self::assertException(CborMapException::class, "Key '6' is not a map or an array", static fn () => $map->getMapOrArray(6));
+        self::assertException(CborMapException::class, "Key '9' not found", static fn () => $map->getMapOrArray(9));
     }
 
     public function testMissingKeyThrows(): void

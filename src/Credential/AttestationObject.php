@@ -12,12 +12,14 @@ final readonly class AttestationObject
 {
 
     /**
-     * @param string $authData raw authenticator data bytes; parse with {@see self::parseAuthenticatorData()}
+     * @param string              $authData raw authenticator data bytes; parse with {@see self::parseAuthenticatorData()}
+     * @param CborMap|list<mixed> $attStmt  attestation statement: a map, or an array (WebAuthn §6.5.4), e.g. for the
+     *                                      `compound` format (§8.9)
      */
     private function __construct(
         public string $authData,
         public string $fmt,
-        public CborMap $attStmt,
+        public CborMap|array $attStmt,
     )
     {
     }
@@ -30,7 +32,7 @@ final readonly class AttestationObject
         return new self(
             $map->getString('authData'),
             $map->getString('fmt'),
-            $map->getMap('attStmt'), // keys are utf-8 strings
+            $map->getMapOrArray('attStmt'),
         );
     }
 

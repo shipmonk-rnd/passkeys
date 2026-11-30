@@ -405,6 +405,56 @@ final class RelyingPartyTest extends CryptoTestCase
         );
     }
 
+    /**
+     * §8.9: a `compound` attestation statement is an array of statements. It is well-formed (§6.5.4),
+     * so it must fail as an unsupported format, not as a malformed response.
+     */
+    public function testRegistrationRejectsCompoundAttestationAsUnsupported(): void
+    {
+        $noneStatement = CborTestEncoder::map([
+            [CborTestEncoder::textString('fmt'), CborTestEncoder::textString('none')],
+            [CborTestEncoder::textString('attStmt'), CborTestEncoder::map([])],
+        ]);
+
+        $this->assertRegistrationFails(
+            VerificationException::UNSUPPORTED_ATTESTATION_FORMAT,
+            self::registrationCredential(
+                $this->coseEntries,
+                fmt: 'compound',
+                attStmtOverride: CborTestEncoder::array([$noneStatement, $noneStatement]),
+            ),
+            "Attestation format 'compound' is not supported",
+        );
+    }
+
+    /**
+     * §8.7 and §8.2 define the `none` and `packed` statements as maps, so an array is invalid, also
+     * an empty one.
+     */
+    public function testRegistrationRejectsArrayStatementForMapFormats(): void
+    {
+        $this->assertRegistrationFails(
+            VerificationException::INVALID_ATTESTATION_STATEMENT,
+            self::registrationCredential($this->coseEntries, fmt: 'none', attStmtOverride: CborTestEncoder::array([])),
+            "Attestation statement for format 'none' must be an empty map",
+        );
+
+        $this->assertRegistrationFails(
+            VerificationException::INVALID_ATTESTATION_STATEMENT,
+            self::registrationCredential($this->coseEntries, fmt: 'packed', attStmtOverride: CborTestEncoder::array([])),
+            "Attestation statement for format 'packed' must be a map",
+        );
+    }
+
+    public function testRegistrationRejectsAttestationStatementThatIsNotAMapOrAnArray(): void
+    {
+        $this->assertRegistrationFails(
+            VerificationException::MALFORMED_RESPONSE,
+            self::registrationCredential($this->coseEntries, attStmtOverride: CborTestEncoder::int(0)),
+            'Malformed registration response: Malformed attestation object',
+        );
+    }
+
     public function testRegistrationRejectsNoneAttestationWithNonEmptyStatement(): void
     {
         // §8.7: the `none` attestation statement is defined as an empty map.

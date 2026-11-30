@@ -2,6 +2,7 @@
 
 namespace ShipMonk\Passkeys\Ceremony;
 
+use ShipMonk\Passkeys\Cbor\CborMap;
 use ShipMonk\Passkeys\Cbor\CborMapException;
 use ShipMonk\Passkeys\Cose\CoseKey;
 use ShipMonk\Passkeys\Cose\CoseKeyException;
@@ -228,9 +229,11 @@ final class RelyingParty
         string $clientDataJSON,
     ): string
     {
+        $attStmt = $attestationObject->attStmt;
+
         if ($attestationObject->fmt === self::FMT_NONE) {
             // §8.7: the `none` attestation statement is defined as an empty map.
-            if (!$attestationObject->attStmt->isEmpty()) {
+            if (!$attStmt instanceof CborMap || !$attStmt->isEmpty()) {
                 throw new VerificationException(
                     VerificationException::INVALID_ATTESTATION_STATEMENT,
                     "Attestation statement for format 'none' must be an empty map",
@@ -240,18 +243,31 @@ final class RelyingParty
             return RegistrationResult::ATTESTATION_NONE;
         }
 
-        if ($attestationObject->fmt !== self::FMT_PACKED || $attestationObject->attStmt->has('x5c')) {
-            $detail = $attestationObject->fmt === self::FMT_PACKED ? ' with an x5c certificate chain' : '';
-
+        if ($attestationObject->fmt !== self::FMT_PACKED) {
             throw new VerificationException(
                 VerificationException::UNSUPPORTED_ATTESTATION_FORMAT,
-                "Attestation format '{$attestationObject->fmt}'{$detail} is not supported",
+                "Attestation format '{$attestationObject->fmt}' is not supported",
+            );
+        }
+
+        // §8.2: the `packed` attestation statement is a map.
+        if (!$attStmt instanceof CborMap) {
+            throw new VerificationException(
+                VerificationException::INVALID_ATTESTATION_STATEMENT,
+                "Attestation statement for format 'packed' must be a map",
+            );
+        }
+
+        if ($attStmt->has('x5c')) {
+            throw new VerificationException(
+                VerificationException::UNSUPPORTED_ATTESTATION_FORMAT,
+                "Attestation format 'packed' with an x5c certificate chain is not supported",
             );
         }
 
         try {
-            $alg = $attestationObject->attStmt->getInt('alg');
-            $sig = $attestationObject->attStmt->getString('sig');
+            $alg = $attStmt->getInt('alg');
+            $sig = $attStmt->getString('sig');
 
         } catch (CborMapException $e) {
             throw new VerificationException(
