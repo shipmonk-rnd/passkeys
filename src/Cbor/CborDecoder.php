@@ -130,34 +130,19 @@ final class CborDecoder
                 0xf6 => null,
 
                 // unsupported
+                0x5f, 0x7f, 0x9f, 0xbf, // indefinite-length byte string, text string, array, map
+                0xff => throw new InvalidCborException('Indefinite-length values are not supported'), // "break" that ends them
                 0xf9, 0xfa, 0xfb => throw new InvalidCborException('Floating-point values are not supported'),
-                default => throw new InvalidCborException(self::describeRejectedInitialByte($byte)),
+                default => match (true) {
+                    ($byte >> 5) === 6 => throw new InvalidCborException('Tagged values are not supported'),
+                    ($byte >> 5) === 7 => throw new InvalidCborException('Unrecognized simple value byte 0x' . dechex($byte)),
+                    default => throw new InvalidCborException('Unrecognized CBOR initial byte 0x' . dechex($byte)),
+                },
             };
 
         } catch (BytesReaderException $e) {
             throw new InvalidCborException($e->getMessage(), 0, $e);
         }
-    }
-
-    /**
-     * Gives the reason why {@see self::decode()} rejects an initial byte that none of its arms
-     * accepts. Additional information 28–30 is reserved, and additional information 31 is
-     * malformed for major types 0, 1, 6 and 7 (for major type 7 it is the "break" stop code, which
-     * can only end an indefinite-length item). The decoder does not accept such items.
-     *
-     * @see https://www.rfc-editor.org/rfc/rfc8949.html#section-3
-     */
-    private static function describeRejectedInitialByte(int $byte): string
-    {
-        $majorType = $byte >> 5;
-        $additionalInformation = $byte & 0x1f;
-
-        return match (true) {
-            $additionalInformation === 31 && $majorType >= 2 && $majorType <= 5 => 'Indefinite-length values are not supported',
-            $additionalInformation >= 28 => 'Malformed CBOR initial byte 0x' . dechex($byte),
-            $majorType === 6 => 'Tagged values are not supported',
-            default => 'Unrecognized simple value byte 0x' . dechex($byte),
-        };
     }
 
     /**

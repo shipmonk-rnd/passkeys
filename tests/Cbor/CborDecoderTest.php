@@ -244,12 +244,11 @@ final class CborDecoderTest extends PasskeysTestCase
     }
 
     /**
-     * The other 78 initial bytes: every tag, every simple value we do not recognise, the three
-     * float widths, the four indefinite-length heads (0x5f, 0x7f, 0x9f, 0xbf), and every malformed
-     * initial byte. A byte is malformed when its additional information is reserved (28–30, so
-     * 0x1c–0x1e of each major type), or when it is 31 for major type 0, 1, 6 or 7: 0x1f, 0x3f, 0xdf,
-     * and 0xff (the "break" stop code, which can only end an indefinite-length item). Each must be
-     * refused with its own message rather than silently falling into a neighbouring arm.
+     * The other 78 initial bytes: the four indefinite-length heads (0x5f, 0x7f, 0x9f, 0xbf) and the
+     * "break" that ends them (0xff), every tag (0xc0–0xdf), the three float widths, every other
+     * simple value (0xe0–0xfe), and every other byte that no major type assigns (0x1c–0x1f,
+     * 0x3c–0x3f, and 0x1c–0x1e of the string, array and map types). Each must be refused with its
+     * own message rather than silently falling into a neighbouring arm.
      */
     #[DataProvider('provideEveryRejectedInitialByte')]
     public function testDecodeRejectsEveryOtherInitialByte(
@@ -279,11 +278,11 @@ final class CborDecoderTest extends PasskeysTestCase
             }
 
             $message = match (true) {
-                in_array($byte, [0x5F, 0x7F, 0x9F, 0xBF], true) => 'Indefinite-length values are not supported',
-                $byte >= 0xC0 && $byte <= 0xDB => 'Tagged values are not supported',
+                in_array($byte, [0x5F, 0x7F, 0x9F, 0xBF, 0xFF], true) => 'Indefinite-length values are not supported',
                 $byte >= 0xF9 && $byte <= 0xFB => 'Floating-point values are not supported',
-                ($byte >= 0xE0 && $byte <= 0xF3) || $byte === 0xF7 || $byte === 0xF8 => sprintf('Unrecognized simple value byte 0x%x', $byte),
-                default => sprintf('Malformed CBOR initial byte 0x%x', $byte),
+                $byte >= 0xC0 && $byte <= 0xDF => 'Tagged values are not supported',
+                $byte >= 0xE0 => sprintf('Unrecognized simple value byte 0x%x', $byte),
+                default => sprintf('Unrecognized CBOR initial byte 0x%x', $byte),
             };
 
             yield "rejected 0x{$initialByte}" => [$initialByte, $message];
@@ -426,16 +425,12 @@ final class CborDecoderTest extends PasskeysTestCase
         yield ['f0', 'Unrecognized simple value byte 0xf0'];
         yield ['f8 ff', 'Unrecognized simple value byte 0xf8'];
 
-        // additional information 31 is malformed for major types 0, 1, 6 and 7; it is not an indefinite length
-        yield ['1f', 'Malformed CBOR initial byte 0x1f'];
-        yield ['3f', 'Malformed CBOR initial byte 0x3f'];
-        yield ['df 00', 'Malformed CBOR initial byte 0xdf'];
-        yield ['ff', 'Malformed CBOR initial byte 0xff'];
-        yield ['83 01 02 ff', 'Malformed CBOR initial byte 0xff'];
-
-        // additional information 28–30 is reserved
-        yield ['1c 00', 'Malformed CBOR initial byte 0x1c'];
-        yield ['fe', 'Malformed CBOR initial byte 0xfe'];
+        // additional information 31 marks an indefinite length only for strings, arrays and maps
+        yield ['1f', 'Unrecognized CBOR initial byte 0x1f'];
+        yield ['3f', 'Unrecognized CBOR initial byte 0x3f'];
+        yield ['df 00', 'Tagged values are not supported'];
+        yield ['ff', 'Indefinite-length values are not supported'];
+        yield ['83 01 02 ff', 'Indefinite-length values are not supported'];
 
         yield ['f9 3c 00', 'Floating-point values are not supported'];
         yield ['fa 47 c3 50 00', 'Floating-point values are not supported'];
