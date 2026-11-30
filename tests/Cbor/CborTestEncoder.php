@@ -2,16 +2,12 @@
 
 namespace ShipMonk\PasskeysTests\Cbor;
 
-use LogicException;
 use ShipMonk\Passkeys\Cbor\CborEncoder;
-use function chr;
-use function count;
-use function implode;
 use function is_int;
 
 /**
  * Builds CBOR test fixtures (COSE keys, attestation objects) on top of {@see CborEncoder},
- * adding the encodings only tests need: arrays and integer-keyed maps.
+ * adding the encodings only tests need: text strings and integer-keyed maps.
  */
 final class CborTestEncoder
 {
@@ -38,21 +34,6 @@ final class CborTestEncoder
     public static function textString(string $text): string
     {
         return CborEncoder::encodeTextString($text);
-    }
-
-    /**
-     * Major type 4: an array of already-encoded items. Fewer than 24 items, so the count fits in the
-     * initial byte.
-     *
-     * @param list<string> $items
-     */
-    public static function array(array $items): string
-    {
-        if (count($items) >= 24) {
-            throw new LogicException('CborTestEncoder::array() supports fewer than 24 items');
-        }
-
-        return chr(0x80 | count($items)) . implode('', $items);
     }
 
     /**

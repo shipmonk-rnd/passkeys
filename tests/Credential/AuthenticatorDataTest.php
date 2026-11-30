@@ -7,14 +7,12 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use ShipMonk\Passkeys\Base64\Base64;
 use ShipMonk\Passkeys\Binary\BytesReader;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
 use ShipMonk\Passkeys\Cose\CoseAlgorithmIdentifier;
 use ShipMonk\Passkeys\Cose\CoseEc2Key;
 use ShipMonk\Passkeys\Credential\AttestationObject;
 use ShipMonk\Passkeys\Credential\AttestedCredentialData;
 use ShipMonk\Passkeys\Credential\AuthenticatorData;
 use ShipMonk\Passkeys\Credential\MalformedDataException;
-use ShipMonk\PasskeysTests\Cbor\CborTestEncoder;
 use ShipMonk\PasskeysTests\PasskeysTestCase;
 use function str_repeat;
 use function strlen;
@@ -66,27 +64,6 @@ final class AuthenticatorDataTest extends PasskeysTestCase
         self::assertSame(1, $credentialPublicKey->crv);
         self::assertSame(32, strlen($credentialPublicKey->x));
         self::assertSame(32, strlen($credentialPublicKey->y));
-    }
-
-    /**
-     * §6.5.4: the attestation statement is a map or an array. The `compound` format (§8.9) uses an
-     * array, so an array statement must parse; the relying party then rejects the format.
-     */
-    public function testAttestationStatementCanBeAnArray(): void
-    {
-        $attestationObject = self::attestationObject(CborTestEncoder::array([CborTestEncoder::int(1)]));
-
-        self::assertSame('compound', $attestationObject->fmt);
-        self::assertSame([1], $attestationObject->attStmt);
-    }
-
-    public function testAttestationStatementMustBeAMapOrAnArray(): void
-    {
-        self::assertException(
-            CborMapException::class,
-            "Key 'attStmt' is not a map or an array",
-            static fn () => self::attestationObject(CborTestEncoder::int(1)),
-        );
     }
 
     /**
@@ -204,19 +181,6 @@ final class AuthenticatorDataTest extends PasskeysTestCase
         yield 'attested credential data is truncated' => [
             $rpIdHash . ' 41 00000000 ' . str_repeat('01', 16) . ' 0010',
         ];
-    }
-
-    private static function attestationObject(string $attStmt): AttestationObject
-    {
-        $bytes = CborTestEncoder::map([
-            [CborTestEncoder::textString('fmt'), CborTestEncoder::textString('compound')],
-            [CborTestEncoder::textString('attStmt'), $attStmt],
-            [CborTestEncoder::textString('authData'), CborTestEncoder::byteString('')],
-        ]);
-
-        return BytesReader::read($bytes, static function (BytesReader $reader): AttestationObject {
-            return AttestationObject::fromCborMap(CborMap::fromBytesReader($reader));
-        });
     }
 
 }

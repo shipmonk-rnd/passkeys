@@ -28,8 +28,6 @@ use function is_string;
  * Maps decode to {@see CborMap}, which keeps integer keys apart from string keys: the integer key 1
  * and the text key "1" are different entries, and neither can replace the other. A plain PHP array
  * would merge them, because PHP turns the string offset "1" into the integer offset 1.
- *
- * @phpstan-type CborValue int|string|bool|list<mixed>|CborMap|null
  */
 final class CborDecoder
 {
@@ -43,7 +41,7 @@ final class CborDecoder
     private const int MAX_DEPTH = 16;
 
     /**
-     * @return CborValue
+     * @return int|string|bool|list<mixed>|CborMap|null
      *
      * @throws InvalidCborException
      */

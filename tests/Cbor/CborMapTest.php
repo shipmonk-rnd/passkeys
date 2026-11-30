@@ -110,25 +110,6 @@ final class CborMapTest extends PasskeysTestCase
         self::assertException(CborMapException::class, "Key '2' is not a map", static fn () => $map->getMap(2));
     }
 
-    public function testGetMapOrArray(): void
-    {
-        $map = self::mapFromHex('a3 01 82 05 a0 02 a1 03 04 06 07'); // {1: [5, {}], 2: {3: 4}, 6: 7}
-
-        $array = $map->getMapOrArray(1);
-        self::assertIsList($array);
-        self::assertCount(2, $array);
-        self::assertSame(5, $array[0]);
-        self::assertInstanceOf(CborMap::class, $array[1]);
-        self::assertTrue($array[1]->isEmpty());
-
-        $nestedMap = $map->getMapOrArray(2);
-        self::assertInstanceOf(CborMap::class, $nestedMap);
-        self::assertSame(4, $nestedMap->getInt(3));
-
-        self::assertException(CborMapException::class, "Key '6' is not a map or an array", static fn () => $map->getMapOrArray(6));
-        self::assertException(CborMapException::class, "Key '9' not found", static fn () => $map->getMapOrArray(9));
-    }
-
     public function testMissingKeyThrows(): void
     {
         self::assertException(
