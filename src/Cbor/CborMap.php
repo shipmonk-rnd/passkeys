@@ -4,18 +4,33 @@ namespace ShipMonk\Passkeys\Cbor;
 
 use ShipMonk\Passkeys\Binary\BytesReader;
 use function array_key_exists;
-use function is_array;
 use function is_int;
 use function is_string;
 
+/**
+ * A decoded CBOR map, read by key with typed getters. A CBOR array is not a map.
+ *
+ * Integer keys and string keys are separate: the integer key 1 and the text key "1" are two
+ * different entries. A plain PHP array cannot keep them apart, because PHP turns the numeric string
+ * offset "1" into the integer offset 1. So each kind of key has its own array. Error messages show
+ * an integer key without quotes (1) and a string key in quotes ('1').
+ *
+ * Byte-string and text-string keys share one key space, because both decode to a PHP string (see
+ * {@see CborDecoder}): a lookup of the text key "a" also finds the byte-string key h'61'.
+ */
 final readonly class CborMap
 {
 
     /**
-     * @param array<int|string, mixed> $map
+     * @param array<int, mixed>       $intKeyed    values under integer keys
+     * @param array<array-key, mixed> $stringKeyed values under byte-string or text-string keys (PHP
+     *                                             stores a numeric string key such as "1" as an int)
+     *
+     * @internal read maps with {@see self::fromBytesReader()}
      */
-    private function __construct(
-        private array $map,
+    public function __construct(
+        private array $intKeyed,
+        private array $stringKeyed,
     )
     {
     }
@@ -26,23 +41,23 @@ final readonly class CborMap
      */
     public static function fromBytesReader(BytesReader $bytesReader): self
     {
-        $data = CborDecoder::decode($bytesReader);
+        $value = CborDecoder::decode($bytesReader);
 
-        if (!is_array($data)) {
+        if (!$value instanceof self) {
             throw new CborMapException('CBOR value is not a map');
         }
 
-        return new self($data);
+        return $value;
     }
 
     public function has(int|string $key): bool
     {
-        return array_key_exists($key, $this->map);
+        return array_key_exists($key, $this->entriesFor($key));
     }
 
     public function isEmpty(): bool
     {
-        return $this->map === [];
+        return $this->intKeyed === [] && $this->stringKeyed === [];
     }
 
     /**
@@ -53,7 +68,7 @@ final readonly class CborMap
         $value = $this->getMixed($key);
 
         if (!is_int($value)) {
-            throw new CborMapException("Key '$key' is not an integer");
+            throw new CborMapException('Key ' . self::describeKey($key) . ' is not an integer');
         }
 
         return $value;
@@ -70,7 +85,7 @@ final readonly class CborMap
         $value = $this->getMixed($key);
 
         if (!is_string($value)) {
-            throw new CborMapException("Key '$key' is not a string");
+            throw new CborMapException('Key ' . self::describeKey($key) . ' is not a string');
         }
 
         return $value;
@@ -83,11 +98,11 @@ final readonly class CborMap
     {
         $value = $this->getMixed($key);
 
-        if (!is_array($value)) {
-            throw new CborMapException("Key '$key' is not a map");
+        if (!$value instanceof self) {
+            throw new CborMapException('Key ' . self::describeKey($key) . ' is not a map');
         }
 
-        return new self($value);
+        return $value;
     }
 
     /**
@@ -95,11 +110,26 @@ final readonly class CborMap
      */
     private function getMixed(int|string $key): mixed
     {
-        if (!array_key_exists($key, $this->map)) {
-            throw new CborMapException("Key '$key' not found");
+        $entries = $this->entriesFor($key);
+
+        if (!array_key_exists($key, $entries)) {
+            throw new CborMapException('Key ' . self::describeKey($key) . ' not found');
         }
 
-        return $this->map[$key];
+        return $entries[$key];
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function entriesFor(int|string $key): array
+    {
+        return is_int($key) ? $this->intKeyed : $this->stringKeyed;
+    }
+
+    private static function describeKey(int|string $key): string
+    {
+        return is_int($key) ? "{$key}" : "'{$key}'";
     }
 
 }

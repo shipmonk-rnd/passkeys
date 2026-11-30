@@ -24,8 +24,13 @@ final class CborMapTest extends PasskeysTestCase
 
     private static function sampleMap(): CborMap
     {
+        return self::mapFromHex(self::SAMPLE_MAP_HEX);
+    }
+
+    private static function mapFromHex(string $hex): CborMap
+    {
         return BytesReader::read(
-            self::bytesFromHex(self::SAMPLE_MAP_HEX),
+            self::bytesFromHex($hex),
             static fn (BytesReader $reader): CborMap => CborMap::fromBytesReader($reader),
         );
     }
@@ -51,22 +56,77 @@ final class CborMapTest extends PasskeysTestCase
         self::assertFalse($map->has('absent'));
     }
 
+    /**
+     * CBOR keeps the integer key 1 and the text key "1" apart, and so does the map, although PHP
+     * would turn the string offset "1" into the integer offset 1.
+     */
+    public function testIntegerAndNumericTextKeysAreSeparate(): void
+    {
+        $map = self::mapFromHex('a2 01 02 61 31 63 6f 6e 65'); // {1: 2, "1": "one"}
+
+        self::assertSame(2, $map->getInt(1));
+        self::assertSame('one', $map->getString('1'));
+    }
+
+    public function testNumericTextKeyIsNotFoundAsIntegerKey(): void
+    {
+        $map = self::mapFromHex('a1 61 31 02'); // {"1": 2}
+
+        self::assertTrue($map->has('1'));
+        self::assertFalse($map->has(1));
+        self::assertSame(2, $map->getInt('1'));
+        self::assertException(CborMapException::class, 'Key 1 not found', static fn () => $map->getInt(1));
+    }
+
+    public function testIntegerKeyIsNotFoundAsNumericTextKey(): void
+    {
+        $map = self::mapFromHex('a1 01 02'); // {1: 2}
+
+        self::assertTrue($map->has(1));
+        self::assertFalse($map->has('1'));
+        self::assertSame(2, $map->getInt(1));
+        self::assertException(CborMapException::class, "Key '1' not found", static fn () => $map->getInt('1'));
+    }
+
+    /**
+     * Byte strings and text strings both decode to a PHP string, so a text lookup also finds a
+     * byte-string key with the same bytes.
+     */
+    public function testByteStringKeyIsFoundByTextLookup(): void
+    {
+        $map = self::mapFromHex('a1 41 61 02'); // {h'61': 2}
+
+        self::assertTrue($map->has('a'));
+        self::assertSame(2, $map->getInt('a'));
+    }
+
     public function testIsEmpty(): void
     {
         self::assertFalse(self::sampleMap()->isEmpty());
+        self::assertFalse(self::mapFromHex('a1 01 02')->isEmpty()); // integer keys only
+        self::assertFalse(self::mapFromHex('a1 61 61 02')->isEmpty()); // text keys only
+        self::assertTrue(self::mapFromHex('a0')->isEmpty());
+    }
 
-        $emptyMap = BytesReader::read(
-            self::bytesFromHex('a0'),
-            static fn (BytesReader $reader): CborMap => CborMap::fromBytesReader($reader),
-        );
-        self::assertTrue($emptyMap->isEmpty());
+    /**
+     * A CBOR array is not a map, also when it is empty: `[]` must not pass as an empty map.
+     */
+    public function testArrayIsNotAMap(): void
+    {
+        self::assertException(CborMapException::class, 'CBOR value is not a map', static fn () => self::mapFromHex('82 0a 0b')); // [10, 11]
+        self::assertException(CborMapException::class, 'CBOR value is not a map', static fn () => self::mapFromHex('80')); // []
+
+        $map = self::mapFromHex('a2 01 81 05 02 80'); // {1: [5], 2: []}
+
+        self::assertException(CborMapException::class, 'Key 1 is not a map', static fn () => $map->getMap(1));
+        self::assertException(CborMapException::class, 'Key 2 is not a map', static fn () => $map->getMap(2));
     }
 
     public function testMissingKeyThrows(): void
     {
         self::assertException(
             CborMapException::class,
-            "Key '99' not found",
+            'Key 99 not found',
             static fn () => self::sampleMap()->getInt(99),
         );
     }
@@ -75,9 +135,10 @@ final class CborMapTest extends PasskeysTestCase
     {
         $map = self::sampleMap();
 
-        self::assertException(CborMapException::class, "Key '1' is not a string", static fn () => $map->getString(1));
-        self::assertException(CborMapException::class, "Key '3' is not an integer", static fn () => $map->getInt(3));
-        self::assertException(CborMapException::class, "Key '1' is not a map", static fn () => $map->getMap(1));
+        self::assertException(CborMapException::class, 'Key 1 is not a string', static fn () => $map->getString(1));
+        self::assertException(CborMapException::class, 'Key 3 is not an integer', static fn () => $map->getInt(3));
+        self::assertException(CborMapException::class, 'Key 1 is not a map', static fn () => $map->getMap(1));
+        self::assertException(CborMapException::class, "Key 'neg' is not a string", static fn () => $map->getString('neg'));
     }
 
     public function testNonMapValueThrows(): void

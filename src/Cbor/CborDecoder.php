@@ -24,6 +24,11 @@ use function is_string;
  * Byte strings and text strings both decode to a PHP string and are indistinguishable afterwards
  * (text strings are additionally validated as UTF-8). This too is deliberate leniency: no consumer
  * needs to tell the two apart at the same map key, only the decoded value matters.
+ *
+ * Maps decode to {@see CborMap}, which keeps integer keys apart from string keys: the integer key 1
+ * and the text key "1" are different entries, and neither can replace the other. A plain PHP array
+ * would merge them, because PHP turns the string offset "1" into the integer offset 1. Byte-string
+ * and text-string keys still share one key space, so {h'61': 1, "a": 2} is a duplicate key.
  */
 final class CborDecoder
 {
@@ -37,12 +42,14 @@ final class CborDecoder
     private const int MAX_DEPTH = 16;
 
     /**
+     * @return int|string|bool|list<mixed>|CborMap|null
+     *
      * @throws InvalidCborException
      */
     public static function decode(
         BytesReader $bytes,
         int $depth = 0,
-    ): mixed
+    ): int|string|bool|array|CborMap|null
     {
         if ($depth > self::MAX_DEPTH) {
             throw new InvalidCborException('Maximum CBOR nesting depth of ' . self::MAX_DEPTH . ' exceeded');
@@ -147,34 +154,41 @@ final class CborDecoder
     }
 
     /**
-     * @return array<mixed>
-     *
      * @throws InvalidCborException
      */
     private static function decodeMap(
         BytesReader $bytes,
         int $length,
         int $depth,
-    ): array
+    ): CborMap
     {
-        $map = [];
+        $intKeyed = [];
+        $stringKeyed = [];
 
         while ($length-- > 0) {
             $key = self::decode($bytes, $depth + 1);
             $value = self::decode($bytes, $depth + 1);
 
-            if (!is_string($key) && !is_int($key)) {
+            if (is_int($key)) {
+                if (array_key_exists($key, $intKeyed)) {
+                    throw new InvalidCborException("Duplicate CBOR map key {$key}");
+                }
+
+                $intKeyed[$key] = $value;
+
+            } elseif (is_string($key)) {
+                if (array_key_exists($key, $stringKeyed)) {
+                    throw new InvalidCborException("Duplicate CBOR map key '{$key}'");
+                }
+
+                $stringKeyed[$key] = $value;
+
+            } else {
                 throw new InvalidCborException('Invalid CBOR map key type');
             }
-
-            if (array_key_exists($key, $map)) {
-                throw new InvalidCborException("Duplicate CBOR map key {$key}");
-            }
-
-            $map[$key] = $value;
         }
 
-        return $map;
+        return new CborMap($intKeyed, $stringKeyed);
     }
 
 }

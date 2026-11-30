@@ -405,6 +405,18 @@ final class RelyingPartyTest extends CryptoTestCase
         );
     }
 
+    /**
+     * §8.7: the `none` attestation statement is an empty map. An empty CBOR array is not a map.
+     */
+    public function testRegistrationRejectsArrayAttestationStatement(): void
+    {
+        $this->assertRegistrationFails(
+            VerificationException::MALFORMED_RESPONSE,
+            self::registrationCredential($this->coseEntries, attStmtOverride: "\x80"), // []
+            'Malformed registration response: Malformed attestation object',
+        );
+    }
+
     public function testRegistrationRejectsNoneAttestationWithNonEmptyStatement(): void
     {
         // §8.7: the `none` attestation statement is defined as an empty map.

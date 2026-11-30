@@ -171,6 +171,7 @@ final class AuthenticatorDataTest extends PasskeysTestCase
 
         // flags 0x81 (UP + ED), signCount, then the extensions CBOR.
         yield 'extensions are not a CBOR map' => [$rpIdHash . ' 81 00000000 01'];
+        yield 'extensions are a CBOR array' => [$rpIdHash . ' 81 00000000 80']; // §6.1: a CBOR map
         yield 'extensions are undecodable CBOR' => [$rpIdHash . ' 81 00000000 f93c00'];
 
         // flags 0x41 (UP + AT), signCount, aaguid(16), credentialIdLength(2), credentialId, COSE key.
