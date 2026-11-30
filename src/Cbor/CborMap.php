@@ -4,6 +4,7 @@ namespace ShipMonk\Passkeys\Cbor;
 
 use ShipMonk\Passkeys\Binary\BytesReader;
 use function array_key_exists;
+use function is_bool;
 use function is_int;
 use function is_string;
 
@@ -17,14 +18,17 @@ use function is_string;
  *
  * Byte-string and text-string keys share one key space, because both decode to a PHP string (see
  * {@see CborDecoder}): a lookup of the text key "a" also finds the byte-string key h'61'.
+ *
+ * @phpstan-import-type CborValue from CborDecoder
+ * @api
  */
 final readonly class CborMap
 {
 
     /**
-     * @param array<int, mixed>       $intKeyed    values under integer keys
-     * @param array<array-key, mixed> $stringKeyed values under byte-string or text-string keys (PHP
-     *                                             stores a numeric string key such as "1" as an int)
+     * @param array<int, CborValue>       $intKeyed    values under integer keys
+     * @param array<array-key, CborValue> $stringKeyed values under byte-string or text-string keys (PHP
+     *                                                 stores a numeric string key such as "1" as an int)
      *
      * @internal read maps with {@see self::fromBytesReader()}
      */
@@ -65,7 +69,7 @@ final readonly class CborMap
      */
     public function getInt(int|string $key): int
     {
-        $value = $this->getMixed($key);
+        $value = $this->getValue($key);
 
         if (!is_int($value)) {
             throw new CborMapException('Key ' . self::describeKey($key) . ' is not an integer');
@@ -82,7 +86,7 @@ final readonly class CborMap
      */
     public function getString(int|string $key): string
     {
-        $value = $this->getMixed($key);
+        $value = $this->getValue($key);
 
         if (!is_string($value)) {
             throw new CborMapException('Key ' . self::describeKey($key) . ' is not a string');
@@ -94,9 +98,23 @@ final readonly class CborMap
     /**
      * @throws CborMapException
      */
+    public function getBool(int|string $key): bool
+    {
+        $value = $this->getValue($key);
+
+        if (!is_bool($value)) {
+            throw new CborMapException('Key ' . self::describeKey($key) . ' is not a boolean');
+        }
+
+        return $value;
+    }
+
+    /**
+     * @throws CborMapException
+     */
     public function getMap(int|string $key): self
     {
-        $value = $this->getMixed($key);
+        $value = $this->getValue($key);
 
         if (!$value instanceof self) {
             throw new CborMapException('Key ' . self::describeKey($key) . ' is not a map');
@@ -108,7 +126,23 @@ final readonly class CborMap
     /**
      * @throws CborMapException
      */
-    private function getMixed(int|string $key): mixed
+    public function getList(int|string $key): CborList
+    {
+        $value = $this->getValue($key);
+
+        if (!$value instanceof CborList) {
+            throw new CborMapException('Key ' . self::describeKey($key) . ' is not a list');
+        }
+
+        return $value;
+    }
+
+    /**
+     * @return CborValue
+     *
+     * @throws CborMapException
+     */
+    private function getValue(int|string $key): int|string|bool|CborList|CborMap|null
     {
         $entries = $this->entriesFor($key);
 
@@ -120,7 +154,7 @@ final readonly class CborMap
     }
 
     /**
-     * @return array<array-key, mixed>
+     * @return array<array-key, CborValue>
      */
     private function entriesFor(int|string $key): array
     {

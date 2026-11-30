@@ -5,9 +5,13 @@ namespace ShipMonk\Passkeys\Cbor;
 use ShipMonk\Passkeys\Binary\BytesReader;
 use ShipMonk\Passkeys\Binary\BytesReaderException;
 use function array_key_exists;
+use function bin2hex;
 use function dechex;
 use function is_int;
 use function is_string;
+use function preg_match;
+use function strlen;
+use function substr;
 
 /**
  * Implements decoder for subset of {@link https://www.rfc-editor.org/rfc/rfc8949.html CBOR} that is required by
@@ -25,10 +29,13 @@ use function is_string;
  * (text strings are additionally validated as UTF-8). This too is deliberate leniency: no consumer
  * needs to tell the two apart at the same map key, only the decoded value matters.
  *
- * Maps decode to {@see CborMap}, which keeps integer keys apart from string keys: the integer key 1
- * and the text key "1" are different entries, and neither can replace the other. A plain PHP array
- * would merge them, because PHP turns the string offset "1" into the integer offset 1. Byte-string
- * and text-string keys still share one key space, so {h'61': 1, "a": 2} is a duplicate key.
+ * Arrays decode to {@see CborList}. Maps decode to {@see CborMap}, which keeps integer keys apart
+ * from string keys: the integer key 1 and the text key "1" are different entries, and neither can
+ * replace the other. A plain PHP array would merge them, because PHP turns the string offset "1"
+ * into the integer offset 1. Byte-string and text-string keys still share one key space, so
+ * {h'61': 1, "a": 2} is a duplicate key.
+ *
+ * @phpstan-type CborValue int|string|bool|CborList|CborMap|null
  */
 final class CborDecoder
 {
@@ -42,14 +49,18 @@ final class CborDecoder
     private const int MAX_DEPTH = 16;
 
     /**
-     * @return int|string|bool|list<mixed>|CborMap|null
-     *
+     * The maximum number of key bytes that an error message shows. WebAuthn extension identifiers
+     * have at most 32 bytes, so a real key always shows in full.
+     */
+    private const int MAX_KEY_LENGTH_IN_MESSAGE = 32;
+
+    /**
      * @throws InvalidCborException
      */
     public static function decode(
         BytesReader $bytes,
         int $depth = 0,
-    ): int|string|bool|array|CborMap|null
+    ): int|string|bool|CborList|CborMap|null
     {
         if ($depth > self::MAX_DEPTH) {
             throw new InvalidCborException('Maximum CBOR nesting depth of ' . self::MAX_DEPTH . ' exceeded');
@@ -120,12 +131,7 @@ final class CborDecoder
 
                 // unsupported
                 0xf9, 0xfa, 0xfb => throw new InvalidCborException('Floating-point values are not supported'),
-                default => match (true) {
-                    ($byte & 0x1f) === 31 => throw new InvalidCborException('Indefinite-length values are not supported'),
-                    ($byte >> 5) === 6 => throw new InvalidCborException('Tagged values are not supported'),
-                    ($byte >> 5) === 7 => throw new InvalidCborException('Unrecognized simple value byte 0x' . dechex($byte)),
-                    default => throw new InvalidCborException('Unrecognized CBOR initial byte 0x' . dechex($byte)),
-                },
+                default => throw new InvalidCborException(self::describeRejectedInitialByte($byte)),
             };
 
         } catch (BytesReaderException $e) {
@@ -134,23 +140,42 @@ final class CborDecoder
     }
 
     /**
-     * @return list<mixed>
+     * Gives the reason why {@see self::decode()} rejects an initial byte that none of its arms
+     * accepts. Additional information 28–30 is reserved, and additional information 31 is
+     * malformed for major types 0, 1, 6 and 7 (for major type 7 it is the "break" stop code, which
+     * can only end an indefinite-length item). The decoder does not accept such items.
      *
+     * @see https://www.rfc-editor.org/rfc/rfc8949.html#section-3
+     */
+    private static function describeRejectedInitialByte(int $byte): string
+    {
+        $majorType = $byte >> 5;
+        $additionalInformation = $byte & 0x1f;
+
+        return match (true) {
+            $additionalInformation === 31 && $majorType >= 2 && $majorType <= 5 => 'Indefinite-length values are not supported',
+            $additionalInformation >= 28 => 'Malformed CBOR initial byte 0x' . dechex($byte),
+            $majorType === 6 => 'Tagged values are not supported',
+            default => 'Unrecognized simple value byte 0x' . dechex($byte),
+        };
+    }
+
+    /**
      * @throws InvalidCborException
      */
     private static function decodeArray(
         BytesReader $bytes,
         int $length,
         int $depth,
-    ): array
+    ): CborList
     {
-        $array = [];
+        $items = [];
 
         while ($length-- > 0) {
-            $array[] = self::decode($bytes, $depth + 1);
+            $items[] = self::decode($bytes, $depth + 1);
         }
 
-        return $array;
+        return new CborList($items);
     }
 
     /**
@@ -178,7 +203,7 @@ final class CborDecoder
 
             } elseif (is_string($key)) {
                 if (array_key_exists($key, $stringKeyed)) {
-                    throw new InvalidCborException("Duplicate CBOR map key '{$key}'");
+                    throw new InvalidCborException('Duplicate CBOR map key ' . self::describeStringKey($key));
                 }
 
                 $stringKeyed[$key] = $value;
@@ -189,6 +214,23 @@ final class CborDecoder
         }
 
         return new CborMap($intKeyed, $stringKeyed);
+    }
+
+    /**
+     * Formats a decoded string key for an error message. The key comes from untrusted input, and a
+     * byte-string key can contain any bytes: invalid UTF-8, line breaks, or megabytes of data. So
+     * the message shows printable ASCII as 'key', and other bytes as hex in CBOR diagnostic
+     * notation (h'00ff'). A key longer than {@see self::MAX_KEY_LENGTH_IN_MESSAGE} bytes is cut and
+     * ends with "...". The message thus stays one short line of valid UTF-8.
+     */
+    private static function describeStringKey(string $key): string
+    {
+        $shownKey = substr($key, 0, self::MAX_KEY_LENGTH_IN_MESSAGE);
+        $cutMarker = strlen($key) > self::MAX_KEY_LENGTH_IN_MESSAGE ? '...' : '';
+
+        return preg_match('/\A[\x20-\x7e]*\z/', $shownKey) === 1
+            ? "'{$shownKey}{$cutMarker}'"
+            : "h'" . bin2hex($shownKey) . "{$cutMarker}'";
     }
 
 }
