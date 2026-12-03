@@ -5,8 +5,8 @@ namespace ShipMonk\Passkeys\Cose;
 use LogicException;
 use OpenSSLAsymmetricKey;
 use ShipMonk\Passkeys\Cbor\CborEncoder;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
 use function in_array;
 use function is_string;
 use function ltrim;
@@ -86,7 +86,8 @@ final readonly class CoseRsaKey extends CoseKey
     }
 
     /**
-     * @throws CborMapException
+     * @internal read keys with {@see CoseKey::fromBytes()}
+     * @throws CborException
      * @throws CoseKeyException
      */
     public static function fromCborMap(CborMap $map): self

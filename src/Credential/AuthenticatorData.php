@@ -4,9 +4,8 @@ namespace ShipMonk\Passkeys\Credential;
 
 use ShipMonk\Passkeys\Binary\BytesReader;
 use ShipMonk\Passkeys\Binary\BytesReaderException;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
-use ShipMonk\Passkeys\Cbor\InvalidCborException;
 use ShipMonk\Passkeys\Cose\CoseKeyException;
 
 /**
@@ -63,7 +62,7 @@ final readonly class AuthenticatorData
                 );
             });
 
-        } catch (BytesReaderException | CborMapException | CoseKeyException | InvalidCborException $e) {
+        } catch (BytesReaderException | CborException | CoseKeyException $e) {
             throw new MalformedDataException('Malformed authenticator data', $e);
         }
     }

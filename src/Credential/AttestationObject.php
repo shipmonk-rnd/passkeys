@@ -2,8 +2,10 @@
 
 namespace ShipMonk\Passkeys\Credential;
 
+use ShipMonk\Passkeys\Binary\BytesReader;
+use ShipMonk\Passkeys\Binary\BytesReaderException;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
 
 /**
  * @api
@@ -23,15 +25,27 @@ final readonly class AttestationObject
     }
 
     /**
-     * @throws CborMapException
+     * Parses the raw CBOR bytes of an attestation object, for example a stored copy of
+     * {@see AuthenticatorAttestationResponse::$attestationObject}.
+     *
+     * @throws MalformedDataException
      */
-    public static function fromCborMap(CborMap $map): AttestationObject
+    public static function fromBytes(string $bytes): AttestationObject
     {
-        return new self(
-            $map->getString('authData'),
-            $map->getString('fmt'),
-            $map->getMap('attStmt'), // keys are utf-8 strings
-        );
+        try {
+            return BytesReader::read($bytes, static function (BytesReader $reader): self {
+                $map = CborMap::fromBytesReader($reader);
+
+                return new self(
+                    $map->getString('authData'),
+                    $map->getString('fmt'),
+                    $map->getMap('attStmt'), // keys are utf-8 strings
+                );
+            });
+
+        } catch (BytesReaderException | CborException $e) {
+            throw new MalformedDataException('Malformed attestation object', $e);
+        }
     }
 
     /**

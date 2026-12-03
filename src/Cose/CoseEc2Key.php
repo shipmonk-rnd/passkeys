@@ -3,8 +3,8 @@
 namespace ShipMonk\Passkeys\Cose;
 
 use ShipMonk\Passkeys\Cbor\CborEncoder;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
 use function openssl_pkey_new;
 use function strlen;
 use const OPENSSL_ALGO_SHA256;
@@ -96,7 +96,8 @@ final readonly class CoseEc2Key extends CoseKey
     }
 
     /**
-     * @throws CborMapException
+     * @internal read keys with {@see CoseKey::fromBytes()}
+     * @throws CborException
      * @throws CoseKeyException
      */
     public static function fromCborMap(CborMap $map): self

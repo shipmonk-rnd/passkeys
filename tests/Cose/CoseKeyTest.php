@@ -70,7 +70,7 @@ final class CoseKeyTest extends CryptoTestCase
 
     /**
      * CBOR that decodes cleanly but is not a map is a distinct failure from undecodable CBOR, and
-     * has to be repacked the same way rather than escaping as a CborMapException.
+     * has to be repacked the same way rather than escaping as a CborException.
      */
     public function testFromBytesRejectsCborThatIsNotAMap(): void
     {

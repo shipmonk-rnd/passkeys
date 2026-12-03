@@ -5,17 +5,22 @@ namespace ShipMonk\Passkeys\Cbor;
 use ShipMonk\Passkeys\Binary\BytesReader;
 use ShipMonk\Passkeys\Binary\BytesReaderException;
 use function array_key_exists;
+use function bin2hex;
 use function dechex;
 use function is_int;
 use function is_string;
+use function preg_match;
+use function strlen;
+use function substr;
 
 /**
  * Implements decoder for subset of {@link https://www.rfc-editor.org/rfc/rfc8949.html CBOR} that is required by
  * WebAuthn specification.
  *
  * It targets the {@link https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-errata-20220621.html#ctap2-canonical-cbor-encoding-form CTAP2 canonical CBOR encoding form}:
- * it does not support indefinite-length values, tagged values or floating-point values, and
- * rejects duplicate map keys.
+ * it rejects indefinite-length values and tags, which that form forbids, and duplicate map keys.
+ * It does not support floating-point values, simple values other than false, true and null, or map
+ * keys other than integers and strings: these are valid in that form, but WebAuthn does not use them.
  * It does not, however, fully enforce canonicalness — it accepts non-minimal integer/length
  * encodings and out-of-order map keys. That is deliberate: WebAuthn signature verification does
  * not depend on the exact CBOR byte encoding (COSE keys are re-encoded to DER before use), so
@@ -25,10 +30,11 @@ use function is_string;
  * (text strings are additionally validated as UTF-8). This too is deliberate leniency: no consumer
  * needs to tell the two apart at the same map key, only the decoded value matters.
  *
- * Maps decode to {@see CborMap}, which keeps integer keys apart from string keys: the integer key 1
- * and the text key "1" are different entries, and neither can replace the other. A plain PHP array
- * would merge them, because PHP turns the string offset "1" into the integer offset 1. Byte-string
- * and text-string keys still share one key space, so {h'61': 1, "a": 2} is a duplicate key.
+ * Arrays decode to {@see CborList}. Maps decode to {@see CborMap}, which keeps integer keys apart
+ * from string keys: the integer key 1 and the text key "1" are different entries, and neither can
+ * replace the other. A plain PHP array would merge them, because PHP turns the string offset "1"
+ * into the integer offset 1. Byte-string and text-string keys still share one key space, so
+ * {h'61': 1, "a": 2} is a duplicate key.
  */
 final class CborDecoder
 {
@@ -42,17 +48,21 @@ final class CborDecoder
     private const int MAX_DEPTH = 16;
 
     /**
-     * @return int|string|bool|list<mixed>|CborMap|null
-     *
-     * @throws InvalidCborException
+     * The maximum number of key bytes that an error message shows. WebAuthn extension identifiers
+     * have at most 32 bytes, so a real key always shows in full.
+     */
+    private const int MAX_KEY_LENGTH_IN_MESSAGE = 32;
+
+    /**
+     * @throws CborException
      */
     public static function decode(
         BytesReader $bytes,
         int $depth = 0,
-    ): int|string|bool|array|CborMap|null
+    ): int|string|bool|CborList|CborMap|null
     {
         if ($depth > self::MAX_DEPTH) {
-            throw new InvalidCborException('Maximum CBOR nesting depth of ' . self::MAX_DEPTH . ' exceeded');
+            throw new CborException('Maximum CBOR nesting depth of ' . self::MAX_DEPTH . ' exceeded');
         }
 
         try {
@@ -118,43 +128,45 @@ final class CborDecoder
                 0xf5 => true,
                 0xf6 => null,
 
-                // unsupported
-                0xf9, 0xfa, 0xfb => throw new InvalidCborException('Floating-point values are not supported'),
+                // forbidden by the CTAP2 canonical form
+                0x5f, 0x7f, 0x9f, 0xbf, // indefinite-length byte string, text string, array, map
+                0xff => throw new CborException('Indefinite-length values are forbidden in CTAP2 canonical CBOR'), // "break" that ends them
+
+                // allowed by the CTAP2 canonical form, but not supported
+                0xf9, 0xfa, 0xfb => throw new CborException('Floating-point values are not supported'),
+
                 default => match (true) {
-                    ($byte & 0x1f) === 31 => throw new InvalidCborException('Indefinite-length values are not supported'),
-                    ($byte >> 5) === 6 => throw new InvalidCborException('Tagged values are not supported'),
-                    ($byte >> 5) === 7 => throw new InvalidCborException('Unrecognized simple value byte 0x' . dechex($byte)),
-                    default => throw new InvalidCborException('Unrecognized CBOR initial byte 0x' . dechex($byte)),
+                    $byte >= 0xc0 && $byte <= 0xdb => throw new CborException('Tagged values are forbidden in CTAP2 canonical CBOR'),
+                    $byte >= 0xe0 && $byte <= 0xf8 => throw new CborException('Simple values other than false, true and null are not supported'),
+                    default => throw new CborException('Invalid CBOR initial byte 0x' . dechex($byte)), // not well-formed
                 },
             };
 
         } catch (BytesReaderException $e) {
-            throw new InvalidCborException($e->getMessage(), 0, $e);
+            throw new CborException($e->getMessage(), 0, $e);
         }
     }
 
     /**
-     * @return list<mixed>
-     *
-     * @throws InvalidCborException
+     * @throws CborException
      */
     private static function decodeArray(
         BytesReader $bytes,
         int $length,
         int $depth,
-    ): array
+    ): CborList
     {
-        $array = [];
+        $items = [];
 
         while ($length-- > 0) {
-            $array[] = self::decode($bytes, $depth + 1);
+            $items[] = self::decode($bytes, $depth + 1);
         }
 
-        return $array;
+        return new CborList($items);
     }
 
     /**
-     * @throws InvalidCborException
+     * @throws CborException
      */
     private static function decodeMap(
         BytesReader $bytes,
@@ -171,24 +183,41 @@ final class CborDecoder
 
             if (is_int($key)) {
                 if (array_key_exists($key, $intKeyed)) {
-                    throw new InvalidCborException("Duplicate CBOR map key {$key}");
+                    throw new CborException("Duplicate CBOR map key {$key}");
                 }
 
                 $intKeyed[$key] = $value;
 
             } elseif (is_string($key)) {
                 if (array_key_exists($key, $stringKeyed)) {
-                    throw new InvalidCborException("Duplicate CBOR map key '{$key}'");
+                    throw new CborException('Duplicate CBOR map key ' . self::describeStringKey($key));
                 }
 
                 $stringKeyed[$key] = $value;
 
             } else {
-                throw new InvalidCborException('Invalid CBOR map key type');
+                throw new CborException('CBOR map keys other than integers and strings are not supported');
             }
         }
 
         return new CborMap($intKeyed, $stringKeyed);
+    }
+
+    /**
+     * Formats a decoded string key for an error message. The key comes from untrusted input, and a
+     * byte-string key can contain any bytes: invalid UTF-8, line breaks, or megabytes of data. So
+     * the message shows printable ASCII as 'key', and other bytes as hex in CBOR diagnostic
+     * notation (h'00ff'). A key longer than {@see self::MAX_KEY_LENGTH_IN_MESSAGE} bytes is cut and
+     * ends with "...". The message thus stays one short line of valid UTF-8.
+     */
+    private static function describeStringKey(string $key): string
+    {
+        $shownKey = substr($key, 0, self::MAX_KEY_LENGTH_IN_MESSAGE);
+        $cutMarker = strlen($key) > self::MAX_KEY_LENGTH_IN_MESSAGE ? '...' : '';
+
+        return preg_match('/\A[\x20-\x7e]*\z/', $shownKey) === 1
+            ? "'{$shownKey}{$cutMarker}'"
+            : "h'" . bin2hex($shownKey) . "{$cutMarker}'";
     }
 
 }

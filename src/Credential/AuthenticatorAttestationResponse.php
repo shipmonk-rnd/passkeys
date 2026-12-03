@@ -3,11 +3,6 @@
 namespace ShipMonk\Passkeys\Credential;
 
 use ShipMonk\Passkeys\Base64\InvalidBase64Exception;
-use ShipMonk\Passkeys\Binary\BytesReader;
-use ShipMonk\Passkeys\Binary\BytesReaderException;
-use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
-use ShipMonk\Passkeys\Cbor\InvalidCborException;
 use ShipMonk\Passkeys\Json\JsonObject;
 use ShipMonk\Passkeys\Json\JsonObjectException;
 
@@ -51,14 +46,7 @@ final readonly class AuthenticatorAttestationResponse extends AuthenticatorRespo
      */
     public function parseAttestationObject(): AttestationObject
     {
-        try {
-            return BytesReader::read($this->attestationObject, static function (BytesReader $reader): AttestationObject {
-                return AttestationObject::fromCborMap(CborMap::fromBytesReader($reader));
-            });
-
-        } catch (BytesReaderException | CborMapException | InvalidCborException $e) {
-            throw new MalformedDataException('Malformed attestation object', $e);
-        }
+        return AttestationObject::fromBytes($this->attestationObject);
     }
 
 }

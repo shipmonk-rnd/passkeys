@@ -2,7 +2,7 @@
 
 namespace ShipMonk\Passkeys\Ceremony;
 
-use ShipMonk\Passkeys\Cbor\CborMapException;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cose\CoseKey;
 use ShipMonk\Passkeys\Cose\CoseKeyException;
 use ShipMonk\Passkeys\Credential\AttestationObject;
@@ -255,7 +255,7 @@ final class RelyingParty
             $alg = $attestationObject->attStmt->getInt('alg');
             $sig = $attestationObject->attStmt->getString('sig');
 
-        } catch (CborMapException $e) {
+        } catch (CborException $e) {
             throw new VerificationException(
                 VerificationException::INVALID_ATTESTATION_STATEMENT,
                 'Malformed packed attestation statement: ' . $e->getMessage(),
