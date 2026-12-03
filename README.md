@@ -18,7 +18,7 @@ is public but considered [low-level API](#low-level-api).
 
 - **64-bit PHP 8.4+**
 - `ext-openssl` built with **OpenSSL 3.0+** for Ed25519 and Ed448 support
-- **OpenSSL 3.5+** only for the optional post-quantum [ML-DSA](#post-quantum-passkeys-ml-dsa) algorithms
+- **OpenSSL 3.5+** for the post-quantum [ML-DSA](#post-quantum-passkeys-ml-dsa) algorithms (offered only when available)
 
 ## Installation
 
@@ -152,7 +152,8 @@ The flow owns no state; you implement two small interfaces:
 ### Policy knobs
 
 The defaults are right for passkeys: user verification `required`, discoverable credentials
-`required`, ES256/RS256/EdDSA, the spec-recommended 300 s timeout, cross-origin iframes rejected.
+`required`, ML-DSA (when [available](#post-quantum-passkeys-ml-dsa)) then ES256/RS256/EdDSA, the
+spec-recommended 300 s timeout, cross-origin iframes rejected.
 To change any of them, subclass `PasskeyFlow` and override the corresponding protected method
 (`getUserVerificationRequirement()`, `getAllowedAlgorithms()`, `getResidentKeyRequirement()`,
 `getTimeout()`, `isCrossOriginAllowed()`, `getAllowedTopOrigins()`, `generateChallenge()`).
@@ -164,35 +165,35 @@ the COSE identifiers of [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html).
 managers (for example [1Password](https://1password.com/blog/post-quantum-passkeys)) create an ML-DSA
 passkey when the relying party offers ML-DSA in `pubKeyCredParams`.
 
-ML-DSA is not in the defaults. To offer it, put it first in `getAllowedAlgorithms()`: the
-authenticator uses the first algorithm in the list that it supports.
+`PasskeyFlow` offers ML-DSA-44, ML-DSA-65 and ML-DSA-87 first when the OpenSSL that PHP loaded has
+ML-DSA (OpenSSL 3.5+, checked by `CoseAkpKey::isSupported()`). The authenticator uses the first
+algorithm in the list that it supports, so an authenticator with ML-DSA creates a post-quantum
+passkey and all others create a classical one. With an older OpenSSL, the defaults are ES256, RS256
+and EdDSA only.
 
-```php
-use ShipMonk\Passkeys\Cose\CoseAkpKey;
-use ShipMonk\Passkeys\Cose\CoseAlgorithmIdentifier;
-use ShipMonk\Passkeys\PasskeyFlow;
+What this needs from you:
 
-final class AppPasskeyFlow extends PasskeyFlow
-{
-    protected function getAllowedAlgorithms(): array
-    {
-        $classical = [CoseAlgorithmIdentifier::ES256, CoseAlgorithmIdentifier::RS256, CoseAlgorithmIdentifier::EdDSA];
+- **OpenSSL 3.5+ on every server.** A stored ML-DSA passkey cannot sign in on a server with an
+  OpenSSL older than 3.5 (`unusable_credential_key`). If your servers do not all have OpenSSL 3.5+
+  yet, for example during a rolling upgrade, override `getAllowedAlgorithms()` to keep the
+  classical algorithms until they do:
 
-        return CoseAkpKey::isSupported()
-            ? [CoseAlgorithmIdentifier::ML_DSA_44, ...$classical]
-            : $classical;
-    }
-}
-```
+  ```php
+  use ShipMonk\Passkeys\Cose\CoseAlgorithmIdentifier;
+  use ShipMonk\Passkeys\PasskeyFlow;
 
-Before you turn it on:
+  final class AppPasskeyFlow extends PasskeyFlow
+  {
+      protected function getAllowedAlgorithms(): array
+      {
+          return [CoseAlgorithmIdentifier::ES256, CoseAlgorithmIdentifier::RS256, CoseAlgorithmIdentifier::EdDSA];
+      }
+  }
+  ```
 
-- ML-DSA needs **OpenSSL 3.5+** at runtime. With an older OpenSSL, an ML-DSA key cannot be loaded:
-  registration fails, and a stored ML-DSA passkey cannot sign in (`unusable_credential_key`). So
-  every server that verifies your passkeys must have OpenSSL 3.5+ before you store the first one.
-  `CoseAkpKey::isSupported()` checks the OpenSSL that PHP loaded, not the version PHP was built with.
-- Keys and signatures are much larger than ECDSA ones (P-256: a 77-byte `toBytes()` key, a ~72-byte signature).
-  Make sure that your credential storage holds the larger keys:
+- **Storage for larger keys.** ML-DSA keys and signatures are much larger than ECDSA ones (P-256: a
+  77-byte `toBytes()` key, a ~72-byte signature). Make sure that your credential storage holds a
+  `toBytes()` key of at least 2602 bytes, or keep the classical algorithms with the override above:
 
   | Algorithm | `toBytes()` key | Signature |
   |---|---:|---:|

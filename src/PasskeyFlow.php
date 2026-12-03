@@ -9,6 +9,7 @@ use ShipMonk\Passkeys\Ceremony\CredentialRecord;
 use ShipMonk\Passkeys\Ceremony\RegistrationExpectations;
 use ShipMonk\Passkeys\Ceremony\RelyingParty;
 use ShipMonk\Passkeys\Ceremony\VerificationException;
+use ShipMonk\Passkeys\Cose\CoseAkpKey;
 use ShipMonk\Passkeys\Cose\CoseAlgorithmIdentifier;
 use ShipMonk\Passkeys\Cose\CoseKeyException;
 use ShipMonk\Passkeys\Credential\MalformedDataException;
@@ -466,19 +467,27 @@ class PasskeyFlow
 
     /**
      * The COSE algorithms offered at registration, best first, and enforced on the attested key
-     * (WebAuthn §7.1 step 20). The default triple covers what real-world authenticators produce.
-     * The post-quantum ML-DSA algorithms are opt-in: they need OpenSSL 3.5+ on every server that
-     * verifies the passkeys ({@see \ShipMonk\Passkeys\Cose\CoseAkpKey::isSupported()}).
+     * (WebAuthn §7.1 step 20). The classical triple covers what real-world authenticators produce.
+     *
+     * When the OpenSSL that PHP loaded has ML-DSA (OpenSSL 3.5+, {@see CoseAkpKey::isSupported()}),
+     * the post-quantum ML-DSA algorithms come first: an authenticator uses the first algorithm in
+     * the list that it supports, so one with ML-DSA creates a post-quantum passkey. Override this
+     * to return only the classical algorithms when not every server that verifies the passkeys has
+     * OpenSSL 3.5+, or when the credential storage cannot hold the larger ML-DSA keys.
      *
      * @return non-empty-list<CoseAlgorithmIdentifier::*>
      */
     protected function getAllowedAlgorithms(): array
     {
-        return [
+        $classical = [
             CoseAlgorithmIdentifier::ES256,
             CoseAlgorithmIdentifier::RS256,
             CoseAlgorithmIdentifier::EdDSA,
         ];
+
+        return CoseAkpKey::isSupported()
+            ? [CoseAlgorithmIdentifier::ML_DSA_44, CoseAlgorithmIdentifier::ML_DSA_65, CoseAlgorithmIdentifier::ML_DSA_87, ...$classical]
+            : $classical;
     }
 
     /**
