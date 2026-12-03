@@ -4,14 +4,19 @@ namespace ShipMonk\PasskeysTests\Cose;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use ShipMonk\Passkeys\Cose\CoseAkpKey;
 use ShipMonk\Passkeys\Cose\CoseAlgorithmIdentifier;
 use ShipMonk\Passkeys\Cose\CoseEc2Key;
 use ShipMonk\Passkeys\Cose\CoseKey;
 use ShipMonk\Passkeys\Cose\CoseKeyException;
 use ShipMonk\Passkeys\Cose\CoseOkpKey;
 use ShipMonk\Passkeys\Cose\CoseRsaKey;
+use ShipMonk\Passkeys\Json\JsonObject;
 use ShipMonk\PasskeysTests\CryptoTestCase;
+use function bin2hex;
 use function chr;
+use function file_get_contents;
 use function openssl_pkey_get_public;
 use function ord;
 use function substr;
@@ -21,6 +26,7 @@ use const OPENSSL_ALGO_SHA256;
 #[CoversClass(CoseEc2Key::class)]
 #[CoversClass(CoseOkpKey::class)]
 #[CoversClass(CoseRsaKey::class)]
+#[CoversClass(CoseAkpKey::class)]
 #[CoversClass(CoseKeyException::class)]
 final class CoseKeyVerifyTest extends CryptoTestCase
 {
@@ -75,6 +81,9 @@ final class CoseKeyVerifyTest extends CryptoTestCase
         yield 'RS256' => [CoseAlgorithmIdentifier::RS256];
         yield 'EdDSA' => [CoseAlgorithmIdentifier::EdDSA];
         yield 'Ed448' => [CoseAlgorithmIdentifier::Ed448];
+        yield 'ML-DSA-44' => [CoseAlgorithmIdentifier::ML_DSA_44];
+        yield 'ML-DSA-65' => [CoseAlgorithmIdentifier::ML_DSA_65];
+        yield 'ML-DSA-87' => [CoseAlgorithmIdentifier::ML_DSA_87];
     }
 
     public function testConstructionThrowsWhenPublicKeyCannotBeLoaded(): void
@@ -215,6 +224,63 @@ final class CoseKeyVerifyTest extends CryptoTestCase
 
         self::assertTrue($coseKey->verify('', $signature));
         self::assertFalse($coseKey->verify('different message', $signature));
+    }
+
+    /**
+     * Known-answer vectors from RFC 9964 Appendix A.2: a fixed public key, the Sig_structure of a
+     * COSE_Sign1, and its signature, all produced outside our own code path. The vectors also give
+     * the all-zero seed of the key, which pins the seed-only key format the tests and
+     * {@see \ShipMonk\Passkeys\Testing\FakeAuthenticator} load ML-DSA keys from.
+     *
+     * @param CoseAlgorithmIdentifier::ML_DSA_44|CoseAlgorithmIdentifier::ML_DSA_65|CoseAlgorithmIdentifier::ML_DSA_87 $alg
+     */
+    #[DataProvider('provideMlDsaVectors')]
+    public function testVerifiesMlDsaKnownAnswerVector(
+        int $alg,
+        string $vectorName,
+    ): void
+    {
+        $vector = self::loadVector($vectorName);
+        $publicKey = self::bytesFromHex($vector->getString('publicKey'));
+        $toBeSigned = self::bytesFromHex($vector->getString('toBeSigned'));
+        $signature = self::bytesFromHex($vector->getString('signature'));
+
+        $coseKey = CoseKey::fromCborMap(self::cborMap([
+            1 => CoseAkpKey::KTY,
+            3 => $alg,
+            -1 => $publicKey,
+        ]));
+
+        self::assertTrue($coseKey->verify($toBeSigned, $signature));
+        self::assertFalse($coseKey->verify($toBeSigned . '!', $signature));
+
+        $tampered = $signature;
+        $tampered[0] = chr(ord($tampered[0]) ^ 0x01);
+        self::assertFalse($coseKey->verify($toBeSigned, $tampered));
+
+        $seed = self::bytesFromHex($vector->getString('seed'));
+        self::assertSame(bin2hex($publicKey), bin2hex(self::mlDsaPublicKey(self::mlDsaPrivateKey($alg, $seed))));
+    }
+
+    /**
+     * @return iterable<string, array{CoseAlgorithmIdentifier::ML_DSA_44|CoseAlgorithmIdentifier::ML_DSA_65|CoseAlgorithmIdentifier::ML_DSA_87, string}>
+     */
+    public static function provideMlDsaVectors(): iterable
+    {
+        yield 'ML-DSA-44' => [CoseAlgorithmIdentifier::ML_DSA_44, 'rfc9964-ml-dsa-44'];
+        yield 'ML-DSA-65' => [CoseAlgorithmIdentifier::ML_DSA_65, 'rfc9964-ml-dsa-65'];
+        yield 'ML-DSA-87' => [CoseAlgorithmIdentifier::ML_DSA_87, 'rfc9964-ml-dsa-87'];
+    }
+
+    private static function loadVector(string $name): JsonObject
+    {
+        $content = file_get_contents(__DIR__ . '/../SpecVectors/' . $name . '.json');
+
+        if ($content === false) {
+            throw new RuntimeException("Missing spec vector fixture {$name}");
+        }
+
+        return JsonObject::fromString($content);
     }
 
 }

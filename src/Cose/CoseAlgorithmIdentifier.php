@@ -38,4 +38,19 @@ final class CoseAlgorithmIdentifier
      */
     public const int Ed448 = -53;
 
+    /**
+     * ML-DSA-44 (FIPS 204), post-quantum (RFC 9964); needs OpenSSL 3.5+, see {@see CoseAkpKey::isSupported()}
+     */
+    public const int ML_DSA_44 = -48;
+
+    /**
+     * ML-DSA-65 (FIPS 204), post-quantum (RFC 9964); needs OpenSSL 3.5+, see {@see CoseAkpKey::isSupported()}
+     */
+    public const int ML_DSA_65 = -49;
+
+    /**
+     * ML-DSA-87 (FIPS 204), post-quantum (RFC 9964); needs OpenSSL 3.5+, see {@see CoseAkpKey::isSupported()}
+     */
+    public const int ML_DSA_87 = -50;
+
 }

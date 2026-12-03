@@ -413,8 +413,16 @@ final class PasskeyFlowTest extends CryptoTestCase
         self::assertSame(self::DAVE_HANDLE, $options->user->id);
         self::assertSame(self::DAVE, $options->user->name);
         self::assertSame(self::DAVE, $options->user->displayName);
+        // The test environment has OpenSSL 3.5+, so the default offers ML-DSA first.
         self::assertSame(
-            [CoseAlgorithmIdentifier::ES256, CoseAlgorithmIdentifier::RS256, CoseAlgorithmIdentifier::EdDSA],
+            [
+                CoseAlgorithmIdentifier::ML_DSA_44,
+                CoseAlgorithmIdentifier::ML_DSA_65,
+                CoseAlgorithmIdentifier::ML_DSA_87,
+                CoseAlgorithmIdentifier::ES256,
+                CoseAlgorithmIdentifier::RS256,
+                CoseAlgorithmIdentifier::EdDSA,
+            ],
             array_map(static fn (PublicKeyCredentialParameters $parameters) => $parameters->alg, $options->pubKeyCredParams),
         );
         self::assertSame(ResidentKeyRequirement::REQUIRED, $options->authenticatorSelection?->residentKey);

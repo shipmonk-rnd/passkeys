@@ -103,6 +103,9 @@ final class FakeAuthenticatorTest extends PasskeysTestCase
         yield 'RS256' => [CoseAlgorithmIdentifier::RS256];
         yield 'EdDSA' => [CoseAlgorithmIdentifier::EdDSA];
         yield 'Ed448' => [CoseAlgorithmIdentifier::Ed448];
+        yield 'ML-DSA-44' => [CoseAlgorithmIdentifier::ML_DSA_44];
+        yield 'ML-DSA-65' => [CoseAlgorithmIdentifier::ML_DSA_65];
+        yield 'ML-DSA-87' => [CoseAlgorithmIdentifier::ML_DSA_87];
     }
 
     #[DataProvider('provideDiscoverableAllowLists')]
@@ -196,7 +199,7 @@ final class FakeAuthenticatorTest extends PasskeysTestCase
         $authenticator = new FakeAuthenticator(origin: self::ORIGIN, algorithm: CoseAlgorithmIdentifier::ES384);
         $this->store->addUser(self::ALICE, self::ALICE_HANDLE);
 
-        // The flow's default algorithms (ES256/RS256/EdDSA) do not include ES384.
+        // The flow's default algorithms (ML-DSA, ES256, RS256, EdDSA) do not include ES384.
         self::assertException(
             LogicException::class,
             '%aNotSupportedError%a',
@@ -396,7 +399,8 @@ final class FakeAuthenticatorTest extends PasskeysTestCase
      */
     private function createFlow(int $algorithm = CoseAlgorithmIdentifier::ES256): PasskeyFlow
     {
-        if ($algorithm === CoseAlgorithmIdentifier::ES256) {
+        // ES256 and ML-DSA-44 run against the default policy; ML-DSA needs OpenSSL 3.5+, which the test environment has.
+        if ($algorithm === CoseAlgorithmIdentifier::ES256 || $algorithm === CoseAlgorithmIdentifier::ML_DSA_44) {
             return new PasskeyFlow(self::RP_ID, 'Example RP', [self::ORIGIN], $this->store, $this->pending);
         }
 
