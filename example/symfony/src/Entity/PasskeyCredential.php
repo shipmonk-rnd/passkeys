@@ -25,6 +25,12 @@ use ShipMonk\Passkeys\RegisteredPasskey;
 class PasskeyCredential
 {
 
+    /**
+     * Room for the largest {@see CoseKey::toBytes()} key: ML-DSA-87 takes 2602 bytes (P-256: 77).
+     * SQLite ignores the length, but MySQL needs one for `binary`, and e.g. 1024 rejects ML-DSA keys.
+     */
+    private const int PUBLIC_KEY_MAX_LENGTH = 4096;
+
     #[ORM\Id]
     #[ORM\Column(type: Types::BINARY, length: RelyingParty::MAX_CREDENTIAL_ID_LENGTH)]
     private string $credentialId;
@@ -33,7 +39,7 @@ class PasskeyCredential
     #[ORM\JoinColumn(nullable: false)]
     private User $user;
 
-    #[ORM\Column(type: Types::BINARY)]
+    #[ORM\Column(type: Types::BINARY, length: self::PUBLIC_KEY_MAX_LENGTH)]
     private string $publicKey;
 
     #[ORM\Column]

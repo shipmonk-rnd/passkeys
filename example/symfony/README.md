@@ -59,7 +59,8 @@ holds Symfony's cache); it is recreated on the next request.
   also carries the account lookups the controllers need (`findUserByEmail`, `deleteCredential`, …).
 - **`src/Entity/`** — the interesting part of an ORM-backed store: the **binary** WebAuthn fields.
   The user handle, credential id, and COSE public key are all stored with Doctrine's built-in
-  `binary` type (a `BLOB` on SQLite, returned as a plain string); `PasskeyCredential` converts the
+  `binary` type (a `BLOB` on SQLite, returned as a plain string). The public key column is 4096
+  bytes long, because a post-quantum ML-DSA-87 key takes 2602 bytes. `PasskeyCredential` converts the
   public key to and from the library's `CoseKey` explicitly via `CoseKey::toBytes()` /
   `CoseKey::fromBytes()`. (Doctrine's `blob` type, by contrast, hands back a stream resource —
   awkward for a primary key and for passing raw bytes to the library, hence `binary`.)
