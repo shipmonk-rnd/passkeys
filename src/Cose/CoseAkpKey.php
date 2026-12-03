@@ -3,8 +3,8 @@
 namespace ShipMonk\Passkeys\Cose;
 
 use ShipMonk\Passkeys\Cbor\CborEncoder;
+use ShipMonk\Passkeys\Cbor\CborException;
 use ShipMonk\Passkeys\Cbor\CborMap;
-use ShipMonk\Passkeys\Cbor\CborMapException;
 use function base64_encode;
 use function openssl_pkey_get_public;
 use function str_repeat;
@@ -82,7 +82,7 @@ final readonly class CoseAkpKey extends CoseKey
     }
 
     /**
-     * @throws CborMapException
+     * @throws CborException
      * @throws CoseKeyException
      */
     public static function fromCborMap(CborMap $map): self
