@@ -467,7 +467,12 @@ class PasskeyFlow
 
     /**
      * The COSE algorithms offered at registration, best first, and enforced on the attested key
-     * (WebAuthn §7.1 step 20). The classical triple covers what real-world authenticators produce.
+     * (WebAuthn §7.1 step 20). The classical algorithms cover what real-world authenticators produce.
+     * 256-bit elliptic curves (P-256, Ed25519) are suspected to be weaker than expected (NSA advisory
+     * of December 2026), so P-384 and P-521 (ES384, ES512) and then RSA (RS256) come before P-256
+     * (ES256) and Ed25519 (EdDSA). An authenticator that supports one of the preferred algorithms
+     * creates a passkey with it, and one that supports only P-256 skips them and still creates an
+     * ES256 passkey.
      *
      * When the OpenSSL that PHP loaded has ML-DSA (OpenSSL 3.5+, {@see CoseAkpKey::isSupported()}),
      * the post-quantum ML-DSA algorithms come first: an authenticator uses the first algorithm in
@@ -480,8 +485,10 @@ class PasskeyFlow
     protected function getAllowedAlgorithms(): array
     {
         $classical = [
-            CoseAlgorithmIdentifier::ES256,
+            CoseAlgorithmIdentifier::ES384,
+            CoseAlgorithmIdentifier::ES512,
             CoseAlgorithmIdentifier::RS256,
+            CoseAlgorithmIdentifier::ES256,
             CoseAlgorithmIdentifier::EdDSA,
         ];
 

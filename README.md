@@ -152,8 +152,8 @@ The flow owns no state; you implement two small interfaces:
 ### Policy knobs
 
 The defaults are right for passkeys: user verification `required`, discoverable credentials
-`required`, ML-DSA (when [available](#post-quantum-passkeys-ml-dsa)) then ES256/RS256/EdDSA, the
-spec-recommended 300 s timeout, cross-origin iframes rejected.
+`required`, ML-DSA (when [available](#post-quantum-passkeys-ml-dsa)) then
+ES384/ES512/RS256/ES256/EdDSA, the spec-recommended 300 s timeout, cross-origin iframes rejected.
 To change any of them, subclass `PasskeyFlow` and override the corresponding protected method
 (`getUserVerificationRequirement()`, `getAllowedAlgorithms()`, `getResidentKeyRequirement()`,
 `getTimeout()`, `isCrossOriginAllowed()`, `getAllowedTopOrigins()`, `generateChallenge()`).
@@ -168,8 +168,16 @@ passkey when the relying party offers ML-DSA in `pubKeyCredParams`.
 `PasskeyFlow` offers ML-DSA-44, ML-DSA-65 and ML-DSA-87 first when the OpenSSL that PHP loaded has
 ML-DSA (OpenSSL 3.5+, checked by `CoseAkpKey::isSupported()`). The authenticator uses the first
 algorithm in the list that it supports, so an authenticator with ML-DSA creates a post-quantum
-passkey and all others create a classical one. With an older OpenSSL, the defaults are ES256, RS256
-and EdDSA only.
+passkey and all others create a classical one. With an older OpenSSL, the defaults are ES384, ES512,
+RS256, ES256 and EdDSA only.
+
+Of the classical algorithms, P-384 and P-521 (ES384, ES512) and then RSA (RS256) come before P-256
+(ES256) and Ed25519 (EdDSA). In December 2026, after undisclosed advances in cryptanalysis, the NSA
+advised a move away from elliptic curves other than P-384 and P-521. 256-bit curves (P-256 and
+Ed25519) are suspected to be weaker than expected. An authenticator that supports P-384 (for example
+a YubiKey with firmware 5.6+) creates a P-384 passkey, and one that supports RSA but not P-384
+creates an RS256 passkey. An authenticator that supports only P-256 skips the others and still
+creates an ES256 passkey, so the order does not block any authenticator.
 
 What this needs from you:
 
@@ -186,7 +194,13 @@ What this needs from you:
   {
       protected function getAllowedAlgorithms(): array
       {
-          return [CoseAlgorithmIdentifier::ES256, CoseAlgorithmIdentifier::RS256, CoseAlgorithmIdentifier::EdDSA];
+          return [
+              CoseAlgorithmIdentifier::ES384,
+              CoseAlgorithmIdentifier::ES512,
+              CoseAlgorithmIdentifier::RS256,
+              CoseAlgorithmIdentifier::ES256,
+              CoseAlgorithmIdentifier::EdDSA,
+          ];
       }
   }
   ```

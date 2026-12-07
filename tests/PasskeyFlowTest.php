@@ -419,8 +419,10 @@ final class PasskeyFlowTest extends CryptoTestCase
                 CoseAlgorithmIdentifier::ML_DSA_44,
                 CoseAlgorithmIdentifier::ML_DSA_65,
                 CoseAlgorithmIdentifier::ML_DSA_87,
-                CoseAlgorithmIdentifier::ES256,
+                CoseAlgorithmIdentifier::ES384,
+                CoseAlgorithmIdentifier::ES512,
                 CoseAlgorithmIdentifier::RS256,
+                CoseAlgorithmIdentifier::ES256,
                 CoseAlgorithmIdentifier::EdDSA,
             ],
             array_map(static fn (PublicKeyCredentialParameters $parameters) => $parameters->alg, $options->pubKeyCredParams),
@@ -608,14 +610,14 @@ final class PasskeyFlowTest extends CryptoTestCase
     public function testRegistrationRejectsDisallowedAlgorithm(): void
     {
         $flow = $this->createFlow();
-        [, $es384CoseEntries] = self::generateKeyAndCoseEntries(CoseAlgorithmIdentifier::ES384);
+        [, $ed448CoseEntries] = self::generateKeyAndCoseEntries(CoseAlgorithmIdentifier::Ed448);
 
         $options = $flow->registrationOptions(self::DAVE_HANDLE, self::DAVE);
 
         $this->assertRegistrationFails(
             VerificationException::UNSUPPORTED_ALGORITHM,
             $flow,
-            $this->registrationBody($options->challenge, coseEntries: $es384CoseEntries),
+            $this->registrationBody($options->challenge, coseEntries: $ed448CoseEntries),
         );
         self::assertSame([], $this->store->savedPasskeys);
     }
