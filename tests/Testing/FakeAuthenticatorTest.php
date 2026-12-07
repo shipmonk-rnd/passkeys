@@ -196,10 +196,10 @@ final class FakeAuthenticatorTest extends PasskeysTestCase
     public function testRefusesCreationWhenAlgorithmIsNotOffered(): void
     {
         $flow = $this->createFlow();
-        $authenticator = new FakeAuthenticator(origin: self::ORIGIN, algorithm: CoseAlgorithmIdentifier::ES384);
+        $authenticator = new FakeAuthenticator(origin: self::ORIGIN, algorithm: CoseAlgorithmIdentifier::Ed448);
         $this->store->addUser(self::ALICE, self::ALICE_HANDLE);
 
-        // The flow's default algorithms (ML-DSA, ES256, RS256, EdDSA) do not include ES384.
+        // The flow's default algorithms (ML-DSA, ES384, ES512, ES256, RS256, EdDSA) do not include Ed448.
         self::assertException(
             LogicException::class,
             '%aNotSupportedError%a',
