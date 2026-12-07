@@ -199,7 +199,7 @@ final class FakeAuthenticatorTest extends PasskeysTestCase
         $authenticator = new FakeAuthenticator(origin: self::ORIGIN, algorithm: CoseAlgorithmIdentifier::Ed448);
         $this->store->addUser(self::ALICE, self::ALICE_HANDLE);
 
-        // The flow's default algorithms (ML-DSA, ES384, ES512, ES256, RS256, EdDSA) do not include Ed448.
+        // The flow's default algorithms (ML-DSA, ES384, ES512, RS256, ES256, EdDSA) do not include Ed448.
         self::assertException(
             LogicException::class,
             '%aNotSupportedError%a',
