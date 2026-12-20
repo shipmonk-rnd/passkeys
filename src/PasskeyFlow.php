@@ -252,7 +252,7 @@ class PasskeyFlow
     /**
      * Finishes a registration ceremony: parses the JSON the browser produced, locates the pending
      * ceremony by the challenge inside the response, runs the full WebAuthn §7.1 verification, and
-     * persists the new credential via {@see self::saveCredential()}.
+     * persists the new credential via {@see PasskeyStore::saveCredential()}.
      *
      * The returned {@see RegisteredPasskey} identifies the enrolled account (e.g. to sign the user
      * in after a passkey-first signup); failures throw, exactly as in {@see self::authenticate()}.
@@ -264,15 +264,24 @@ class PasskeyFlow
      * attach a cross-user credential. Omit it only when the caller genuinely cannot know the
      * account yet (e.g. a passkey-first signup completing in a not-yet-authenticated session).
      *
+     * To let the user name the passkey, pass the name as `$label`. The library does not check the
+     * label: it gives it unchanged to {@see PasskeyStore::saveCredential()} in
+     * {@see RegisteredPasskey::$label}. Check (validate, normalize) the label *before* you call this
+     * method. A failed call can use up the single-use challenge, and the user must start the ceremony
+     * again; a label that you reject before the call keeps the pending ceremony available.
+     *
      * @param string      $responseJson       raw request body containing the registration response JSON
      * @param string|null $expectedUserHandle raw user handle bytes of the account the completed ceremony
      *      must belong to, rejected with {@see VerificationException::USER_HANDLE_MISMATCH} otherwise
+     * @param string|null $label              the label that the app defined for the passkey (e.g. a name
+     *      that the user typed), or null for no label; given unchanged to {@see PasskeyStore::saveCredential()}
      *
      * @throws VerificationException
      */
     public function register(
         string $responseJson,
         ?string $expectedUserHandle = null,
+        ?string $label = null,
     ): RegisteredPasskey
     {
         try {
@@ -322,7 +331,7 @@ class PasskeyFlow
             $this->store,
         );
 
-        $registered = new RegisteredPasskey($pending->userHandle, $credential->authenticatorAttachment, $result, $pending->conditionalMediation);
+        $registered = new RegisteredPasskey($pending->userHandle, $credential->authenticatorAttachment, $result, $pending->conditionalMediation, $label);
         $this->store->saveCredential($registered);
 
         return $registered;

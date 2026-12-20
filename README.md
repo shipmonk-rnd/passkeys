@@ -75,6 +75,11 @@ try {
 }
 ```
 
+To let the user name the passkey, pass the name as `register(..., label: $passkeyName)`. The library
+does not check it and gives it unchanged to `PasskeyStore::saveCredential()` as `$passkey->label`
+(null when you give none), so you can save it in the same INSERT. Check the label *before* you call
+`register()`: a failed `register()` can use up the challenge.
+
 The user handle is an opaque, immutable, PII-free account id of at most 64 bytes — never the email
 itself. Mint one with `$flow->generateUserHandle()` (64 random bytes, the spec-recommended choice)
 when you create the account, store it there, and reuse that same handle for every passkey the
@@ -140,7 +145,8 @@ The flow owns no state; you implement two small interfaces:
   Six methods: the reads `findUserHandleByUsername()`, `findCredentialsByUserHandle()`,
   `findCredentialByCredentialId()` and `findUserEntityByUserHandle()` (the last only used by the
   [Signal API](#keeping-credential-providers-in-sync-signal-api)), plus the two writes
-  `saveCredential()` and `updateCredential()`. Typically a thin repository over the same database
+  `saveCredential()` (it gets a `RegisteredPasskey` with the optional `label`) and
+  `updateCredential()`. Typically a thin repository over the same database
   that holds your users. `findCredentialsByUserHandle()` must return an empty list — never throw —
   for a handle that belongs to no account, including the fresh `generateUserHandle()` value used for
   an unknown username. If your handles have a fixed format, override `generateUserHandle()` to match it.

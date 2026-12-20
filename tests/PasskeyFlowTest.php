@@ -587,6 +587,38 @@ final class PasskeyFlowTest extends CryptoTestCase
         self::assertSame([$registered], $this->store->savedPasskeys);
     }
 
+    /**
+     * The app can give a label (e.g. a passkey name that the user typed). The flow does not check
+     * or change it: the store gets it in saveCredential() and the caller gets it back.
+     */
+    public function testRegisterPassesLabelToStoreUnchanged(): void
+    {
+        $flow = $this->createFlow();
+        $options = $flow->registrationOptions(self::DAVE_HANDLE, self::DAVE);
+
+        $registered = $flow->register(
+            $this->registrationBody($options->challenge),
+            expectedUserHandle: self::DAVE_HANDLE,
+            label: "  Dave's YubiKey  ",
+        );
+
+        self::assertSame("  Dave's YubiKey  ", $registered->label);
+        self::assertSame([$registered], $this->store->savedPasskeys);
+        self::assertSame("  Dave's YubiKey  ", $this->store->savedPasskeys[0]->label);
+    }
+
+    public function testRegisterWithoutLabelSavesNullLabel(): void
+    {
+        $flow = $this->createFlow();
+        $options = $flow->registrationOptions(self::DAVE_HANDLE, self::DAVE);
+
+        $registered = $flow->register($this->registrationBody($options->challenge));
+
+        self::assertNull($registered->label);
+        self::assertSame([$registered], $this->store->savedPasskeys);
+        self::assertNull($this->store->savedPasskeys[0]->label);
+    }
+
     public function testRegisterRejectsCeremonyOfAnotherUserHandleBeforePersisting(): void
     {
         $flow = $this->createFlow();
@@ -923,9 +955,9 @@ final class PasskeyFlowTest extends CryptoTestCase
 
     /**
      * A passkey an application builds itself (rather than receiving from {@see PasskeyFlow::register()})
-     * is a modal, non-conditional registration unless it says otherwise.
+     * is a modal, non-conditional registration without a label unless it says otherwise.
      */
-    public function testRegisteredPasskeyIsNotConditionalMediationByDefault(): void
+    public function testRegisteredPasskeyIsNotConditionalMediationAndHasNoLabelByDefault(): void
     {
         $passkey = new RegisteredPasskey(
             self::DAVE_HANDLE,
@@ -944,6 +976,7 @@ final class PasskeyFlowTest extends CryptoTestCase
         );
 
         self::assertFalse($passkey->conditionalMediation);
+        self::assertNull($passkey->label);
     }
 
     // --- Assertion helpers ------------------------------------------------------------------------
