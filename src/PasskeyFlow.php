@@ -211,13 +211,16 @@ class PasskeyFlow
      *
      * By default (`$excludeExistingCredentials` is true) the options list the account's passkeys in
      * `excludeCredentials`, so the same authenticator cannot enrol twice. Set it to false only for
-     * account recovery, after your app checked that the user may recover the account. Recovery often
-     * runs on a device that already holds a passkey of the account. Without the list, that
-     * authenticator replaces the old passkey (it keeps one discoverable passkey for each RP ID and
-     * user handle) and does not refuse the creation. After {@see self::register()}, revoke the old
-     * credentials and send {@see self::allAcceptedCredentialsSignal()}, so the user's devices remove
-     * them. You cannot set it to false together with `$conditionalMediation`: a silent creation must
-     * never replace a passkey that the user already has.
+     * account recovery, after your app checked that the user may recover the account. Recovery can
+     * run on a device that already holds a passkey of the account, and the list makes that device
+     * refuse the creation. Without the list, that authenticator replaces its old discoverable passkey
+     * of the account (it keeps one for each RP ID and user handle), and the requester does not get
+     * the account's credential ids. The server cannot know which old passkey was replaced: after
+     * {@see self::register()}, revoke every other credential of the account (all except the new
+     * one), then send {@see self::allAcceptedCredentialsSignal()} so that the passkey providers the
+     * browser can reach remove the old passkeys (best effort). You cannot set it to false together
+     * with `$conditionalMediation`: a silent creation must never replace a passkey that the user
+     * already has.
      *
      * @param string      $userHandle                 raw user handle bytes — the account's opaque WebAuthn id,
      *      minted once with {@see self::generateUserHandle()} and reused for its every passkey

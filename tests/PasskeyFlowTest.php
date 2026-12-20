@@ -33,7 +33,6 @@ use ShipMonk\Passkeys\RegisteredPasskey;
 use ShipMonk\Passkeys\Testing\FakeAuthenticator;
 use ShipMonk\PasskeysTests\Cbor\CborTestEncoder;
 use ShipMonk\PasskeysTests\Cose\CoseKeyMaterialTest;
-use stdClass;
 use function array_map;
 use function base64_encode;
 use function chr;
@@ -537,7 +536,9 @@ final class PasskeyFlowTest extends CryptoTestCase
         self::assertCount(1, $options->excludeCredentials);
         self::assertSame(self::ALICE_CREDENTIAL_ID, $options->excludeCredentials[0]->id);
         self::assertSame(['hybrid', 'internal'], $options->excludeCredentials[0]->transports);
-        self::assertObjectHasProperty('excludeCredentials', self::decodeJsonObject($options->toJson()));
+        $decoded = json_decode($options->toJson(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($decoded);
+        self::assertArrayHasKey('excludeCredentials', $decoded);
         self::assertSame([self::ALICE_HANDLE], $this->store->credentialLookups);
     }
 
@@ -552,7 +553,9 @@ final class PasskeyFlowTest extends CryptoTestCase
         $options = $flow->registrationOptions(self::ALICE_HANDLE, self::ALICE, excludeExistingCredentials: false);
 
         self::assertNull($options->excludeCredentials);
-        self::assertObjectNotHasProperty('excludeCredentials', self::decodeJsonObject($options->toJson()));
+        $decoded = json_decode($options->toJson(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($decoded);
+        self::assertArrayNotHasKey('excludeCredentials', $decoded);
         self::assertSame([], $this->store->credentialLookups);
 
         $pending = $this->pending->pendingRegistrations[base64_encode($options->challenge)] ?? null;
@@ -562,7 +565,7 @@ final class PasskeyFlowTest extends CryptoTestCase
     }
 
     /**
-     * Recovery often runs on a device that already holds a passkey of the account. With the default
+     * Recovery can run on a device that already holds a passkey of the account. With the default
      * options that authenticator refuses to create a new passkey; without `excludeCredentials` it
      * creates one, and the flow registers it as a new credential of the same account. (A real
      * authenticator also replaces its old discoverable passkey; the fake one keeps both.)
@@ -1123,14 +1126,6 @@ final class PasskeyFlowTest extends CryptoTestCase
                 self::assertStringMatchesFormat($message, $e->getMessage());
             }
         }
-    }
-
-    private static function decodeJsonObject(string $json): stdClass
-    {
-        $decoded = json_decode($json, flags: JSON_THROW_ON_ERROR);
-        self::assertInstanceOf(stdClass::class, $decoded);
-
-        return $decoded;
     }
 
     // --- Fixture builders -------------------------------------------------------------------------

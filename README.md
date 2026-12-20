@@ -85,7 +85,8 @@ itself. Mint one with `$flow->generateUserHandle()` (64 random bytes, the spec-r
 when you create the account, store it there, and reuse that same handle for every passkey the
 account enrols — it is the account's WebAuthn identity, so a fresh one per ceremony would fork the
 account. The options automatically list the account's existing credentials in `excludeCredentials`
-so the same authenticator cannot enrol twice, and request a discoverable credential with user
+so the same authenticator cannot enrol twice (except for [account recovery](#account-recovery)),
+and request a discoverable credential with user
 verification — the defaults that make the credential a passkey.
 
 #### Conditional mediation (automatic passkey upgrade)
@@ -108,17 +109,28 @@ the user.
 
 #### Account recovery
 
-Recovery often runs on a device that already holds a passkey of the account. Then the
+Account recovery can run on a device that already holds a passkey of the account. Then the
 `excludeCredentials` list makes that device refuse to create a new passkey (`InvalidStateError`).
-After your app checked that the user may recover the account, request the options without the list:
+After your app checked that the user may recover the account, request the options without the list.
+That authenticator then replaces its old discoverable passkey of the account, and the requester does
+not get the account's credential ids:
 
 ```php
+// POST /recovery/options — after your app checked the recovery token
 $options = $flow->registrationOptions($userHandle, $email, excludeExistingCredentials: false);
+
+// POST /recovery/verify — the recovery token identifies the account, so pass its handle
+$registered = $flow->register($rawRequestBody, expectedUserHandle: $userHandle);
+// The server cannot know which old passkey the authenticator replaced. Revoke every other
+// credential of the account (all except $registered->result->credentialId), then:
+$accepted = $flow->allAcceptedCredentialsSignal($userHandle);
 ```
 
-That authenticator then replaces its old passkey of the account. After `register()`, revoke the old
-credentials and send the [`allAcceptedCredentialsSignal()`](#keeping-credential-providers-in-sync-signal-api),
-so the user's devices remove them. You cannot combine this with `conditionalMediation: true`.
+On the client, give `$accepted` to `PublicKeyCredential.signalAllAcceptedCredentials()` (see the
+[Signal API](#keeping-credential-providers-in-sync-signal-api)). The passkey providers that the
+browser can reach then remove the old passkeys. This is best effort: a provider that the browser
+cannot reach (e.g. a security key that is not plugged in) keeps them, but they no longer sign in.
+You cannot combine this with `conditionalMediation: true`.
 
 ### Authentication
 
