@@ -12,7 +12,8 @@ use function base64_encode;
 /**
  * A trivial in-memory {@see PasskeyStore} for the flow tests, standing in for the relying party's
  * real user / credential tables. Users and credentials are seeded via {@see addUser()} /
- * {@see addCredential()}; every write the flow performs is captured for assertions.
+ * {@see addCredential()}; every write the flow performs, and every credential lookup by user
+ * handle, is captured for assertions.
  */
 final class InMemoryPasskeyStore implements PasskeyStore
 {
@@ -31,6 +32,11 @@ final class InMemoryPasskeyStore implements PasskeyStore
      * @var array<string, CredentialRecord> base64(credential id) → record
      */
     private array $credentials = [];
+
+    /**
+     * @var list<string> every user handle passed to findCredentialsByUserHandle()
+     */
+    public private(set) array $credentialLookups = [];
 
     /**
      * @var list<AuthenticationResult> everything passed to updateCredential()
@@ -78,6 +84,7 @@ final class InMemoryPasskeyStore implements PasskeyStore
 
     public function findCredentialsByUserHandle(string $userHandle): array
     {
+        $this->credentialLookups[] = $userHandle;
         $records = [];
 
         foreach ($this->credentials as $record) {

@@ -80,11 +80,14 @@ use const STR_PAD_LEFT;
  * Malformed or unacceptable options throw a {@see LogicException} — in a test, both indicate a
  * bug, either in the relying party under test or in the test itself.
  *
- * Two deliberate simplifications, so you know what your tests do *not* cover: unlike a real
+ * Three deliberate simplifications, so you know what your tests do *not* cover: unlike a real
  * client, it takes the RP ID from the options at face value instead of validating it against the
  * origin — a mismatched `rpId`/`origins` configuration therefore passes here and only fails in a
- * real browser; and it always reports itself as a platform authenticator
- * (`authenticatorAttachment: "platform"`, `transports: ["internal"]`).
+ * real browser; it always reports itself as a platform authenticator
+ * (`authenticatorAttachment: "platform"`, `transports: ["internal"]`); and it keeps every passkey
+ * it creates, where a real authenticator replaces its discoverable passkey with the same RP ID and
+ * user handle — so after a registration without `excludeCredentials` (account recovery) it holds
+ * both the old and the new passkey.
  *
  * @api
  */

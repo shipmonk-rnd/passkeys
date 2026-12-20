@@ -197,8 +197,7 @@ class PasskeyFlow
      * Starts a registration ceremony for an account the caller has already resolved and is
      * entitled to enrol for: issues a challenge, records the pending ceremony via
      * {@see self::rememberPendingRegistration()}, and returns the options to hand to the
-     * browser's `navigator.credentials.create()`. Credentials the account already has are listed
-     * in `excludeCredentials` so the same authenticator cannot enrol twice.
+     * browser's `navigator.credentials.create()`.
      *
      * Set `$conditionalMediation` when the page will pass the options to
      * `navigator.credentials.create()` with `mediation: "conditional"` — the silent passkey
@@ -210,23 +209,46 @@ class PasskeyFlow
      * a silent creation could never satisfy `required`. Everything the caller must guarantee for
      * a modal registration still applies, most notably that the account is authenticated.
      *
-     * @param string      $userHandle           raw user handle bytes — the account's opaque WebAuthn id,
+     * By default (`$excludeExistingCredentials` is true) the options list the account's passkeys in
+     * `excludeCredentials`, so the same authenticator cannot enrol twice. Set it to false only for
+     * account recovery, after your app checked that the user may recover the account. Recovery can
+     * run on a device that already holds a passkey of the account, and the list makes that device
+     * refuse the creation. Without the list, that authenticator replaces its old discoverable passkey
+     * of the account (it keeps one for each RP ID and user handle), and the requester does not get
+     * the account's credential ids. The server cannot know which old passkey was replaced: after
+     * {@see self::register()}, revoke every other credential of the account (all except the new
+     * one), then send {@see self::allAcceptedCredentialsSignal()} so that the passkey providers the
+     * browser can reach remove the old passkeys (best effort). You cannot set it to false together
+     * with `$conditionalMediation`: a silent creation must never replace a passkey that the user
+     * already has.
+     *
+     * @param string      $userHandle                 raw user handle bytes — the account's opaque WebAuthn id,
      *      minted once with {@see self::generateUserHandle()} and reused for its every passkey
-     * @param string      $username             the human-readable account identifier (email/username),
+     * @param string      $username                   the human-readable account identifier (email/username),
      *        shown by authenticator UIs to label the passkey
-     * @param string|null $displayName          a friendlier account label ("Alice Doe"), defaulting to the username
-     * @param bool        $conditionalMediation whether the options are for a `mediation: "conditional"` creation
+     * @param string|null $displayName                a friendlier account label ("Alice Doe"), defaulting to the username
+     * @param bool        $conditionalMediation       whether the options are for a `mediation: "conditional"` creation
+     * @param bool        $excludeExistingCredentials whether the options list the account's passkeys in
+     *      `excludeCredentials`; false only for account recovery (see above)
      *
      * @throws CoseKeyException if a stored public key cannot be imported
+     * @throws InvalidArgumentException if `$conditionalMediation` is true and `$excludeExistingCredentials` is false
      */
     public function registrationOptions(
         string $userHandle,
         string $username,
         ?string $displayName = null,
         bool $conditionalMediation = false,
+        bool $excludeExistingCredentials = true,
     ): PublicKeyCredentialCreationOptions
     {
-        $excludeCredentials = $this->credentialDescriptorsFor($userHandle);
+        if ($conditionalMediation && !$excludeExistingCredentials) {
+            throw new InvalidArgumentException(
+                'A conditional-mediation registration must exclude the existing credentials: a silent creation must not replace a passkey of the user',
+            );
+        }
+
+        $excludeCredentials = $excludeExistingCredentials ? $this->credentialDescriptorsFor($userHandle) : null;
         $challenge = $this->generateChallenge();
         $this->pendingCeremonyStore->rememberPendingRegistration(new PendingRegistration($challenge, $userHandle, $conditionalMediation));
 
