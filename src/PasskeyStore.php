@@ -60,7 +60,9 @@ interface PasskeyStore extends CredentialStore
     /**
      * Persists the newly registered credential — typically one INSERT of
      * {@see RegisteredPasskey::toCredentialRecord()}, plus whatever extra columns you keep
-     * ({@see RegisteredPasskey::$authenticatorAttachment}, a created-at timestamp, a label…).
+     * ({@see RegisteredPasskey::$authenticatorAttachment}, a created-at timestamp,
+     * {@see RegisteredPasskey::$label}…). The label is the optional value that the app gave to
+     * {@see PasskeyFlow::register()}, null when it gave none.
      */
     public function saveCredential(RegisteredPasskey $passkey): void;
 
