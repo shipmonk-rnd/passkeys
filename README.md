@@ -106,6 +106,20 @@ relaxes both checks for that ceremony (and that ceremony only). The same verify 
 it; `$registered->conditionalMediation` tells you the passkey was created this way, e.g. to notify
 the user.
 
+#### Account recovery
+
+Recovery often runs on a device that already holds a passkey of the account. Then the
+`excludeCredentials` list makes that device refuse to create a new passkey (`InvalidStateError`).
+After your app checked that the user may recover the account, request the options without the list:
+
+```php
+$options = $flow->registrationOptions($userHandle, $email, excludeExistingCredentials: false);
+```
+
+That authenticator then replaces its old passkey of the account. After `register()`, revoke the old
+credentials and send the [`allAcceptedCredentialsSignal()`](#keeping-credential-providers-in-sync-signal-api),
+so the user's devices remove them. You cannot combine this with `conditionalMediation: true`.
+
 ### Authentication
 
 For public sign-in, call `authenticationOptions()` for both the passkey button and

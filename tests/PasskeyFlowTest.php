@@ -3,6 +3,7 @@
 namespace ShipMonk\PasskeysTests;
 
 use InvalidArgumentException;
+use LogicException;
 use OpenSSLAsymmetricKey;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProviderExternal;
@@ -29,13 +30,16 @@ use ShipMonk\Passkeys\PendingAuthentication;
 use ShipMonk\Passkeys\PendingCeremonyStore;
 use ShipMonk\Passkeys\PendingRegistration;
 use ShipMonk\Passkeys\RegisteredPasskey;
+use ShipMonk\Passkeys\Testing\FakeAuthenticator;
 use ShipMonk\PasskeysTests\Cbor\CborTestEncoder;
 use ShipMonk\PasskeysTests\Cose\CoseKeyMaterialTest;
+use stdClass;
 use function array_map;
 use function base64_encode;
 use function chr;
 use function hash;
 use function hash_hmac;
+use function json_decode;
 use function json_encode;
 use function ord;
 use function pack;
@@ -533,6 +537,88 @@ final class PasskeyFlowTest extends CryptoTestCase
         self::assertCount(1, $options->excludeCredentials);
         self::assertSame(self::ALICE_CREDENTIAL_ID, $options->excludeCredentials[0]->id);
         self::assertSame(['hybrid', 'internal'], $options->excludeCredentials[0]->transports);
+        self::assertObjectHasProperty('excludeCredentials', self::decodeJsonObject($options->toJson()));
+        self::assertSame([self::ALICE_HANDLE], $this->store->credentialLookups);
+    }
+
+    /**
+     * For account recovery, the options can leave out the account's passkeys. The flow then does
+     * not read them from the store, and the JSON has no `excludeCredentials` member.
+     */
+    public function testRegistrationOptionsCanLeaveOutExistingCredentials(): void
+    {
+        $flow = $this->flowWithAlice();
+
+        $options = $flow->registrationOptions(self::ALICE_HANDLE, self::ALICE, excludeExistingCredentials: false);
+
+        self::assertNull($options->excludeCredentials);
+        self::assertObjectNotHasProperty('excludeCredentials', self::decodeJsonObject($options->toJson()));
+        self::assertSame([], $this->store->credentialLookups);
+
+        $pending = $this->pending->pendingRegistrations[base64_encode($options->challenge)] ?? null;
+        self::assertNotNull($pending);
+        self::assertSame(self::ALICE_HANDLE, $pending->userHandle);
+        self::assertFalse($pending->conditionalMediation);
+    }
+
+    /**
+     * Recovery often runs on a device that already holds a passkey of the account. With the default
+     * options that authenticator refuses to create a new passkey; without `excludeCredentials` it
+     * creates one, and the flow registers it as a new credential of the same account. (A real
+     * authenticator also replaces its old discoverable passkey; the fake one keeps both.)
+     */
+    public function testRecoveryRegistrationSucceedsOnAuthenticatorThatHoldsAPasskeyOfTheAccount(): void
+    {
+        $flow = $this->createFlow();
+        $authenticator = new FakeAuthenticator(origin: self::ORIGIN);
+        $this->store->addUser(self::DAVE, self::DAVE_HANDLE);
+
+        $old = $flow->register($authenticator->createPasskey($flow->registrationOptions(self::DAVE_HANDLE, self::DAVE)->toJson()));
+
+        self::assertException(
+            LogicException::class,
+            '%aInvalidStateError%a',
+            static fn () => $authenticator->createPasskey($flow->registrationOptions(self::DAVE_HANDLE, self::DAVE)->toJson()),
+        );
+        self::assertCount(1, $authenticator->getPasskeys());
+
+        $recovered = $flow->register(
+            $authenticator->createPasskey(
+                $flow->registrationOptions(self::DAVE_HANDLE, self::DAVE, excludeExistingCredentials: false)->toJson(),
+            ),
+            expectedUserHandle: self::DAVE_HANDLE,
+        );
+
+        self::assertSame(self::DAVE_HANDLE, $recovered->userHandle);
+        self::assertNotSame($old->result->credentialId, $recovered->result->credentialId);
+        self::assertSame([$old, $recovered], $this->store->savedPasskeys);
+
+        // The new passkey signs in.
+        $result = $flow->authenticate($authenticator->authenticate($flow->authenticationOptions()->toJson()));
+        self::assertSame(self::DAVE_HANDLE, $result->userHandle);
+        self::assertSame($recovered->result->credentialId, $result->credentialId);
+    }
+
+    /**
+     * A silent (conditional-mediation) creation must never replace a passkey that the user already
+     * has, so the flow refuses the combination before it reads the store or stores a ceremony.
+     */
+    public function testConditionalMediationRegistrationCannotLeaveOutExistingCredentials(): void
+    {
+        $flow = $this->flowWithAlice();
+
+        self::assertException(
+            InvalidArgumentException::class,
+            'A conditional-mediation registration must exclude the existing credentials%a',
+            static fn () => $flow->registrationOptions(
+                self::ALICE_HANDLE,
+                self::ALICE,
+                conditionalMediation: true,
+                excludeExistingCredentials: false,
+            ),
+        );
+        self::assertSame([], $this->pending->pendingRegistrations);
+        self::assertSame([], $this->store->credentialLookups);
     }
 
     /**
@@ -1037,6 +1123,14 @@ final class PasskeyFlowTest extends CryptoTestCase
                 self::assertStringMatchesFormat($message, $e->getMessage());
             }
         }
+    }
+
+    private static function decodeJsonObject(string $json): stdClass
+    {
+        $decoded = json_decode($json, flags: JSON_THROW_ON_ERROR);
+        self::assertInstanceOf(stdClass::class, $decoded);
+
+        return $decoded;
     }
 
     // --- Fixture builders -------------------------------------------------------------------------
